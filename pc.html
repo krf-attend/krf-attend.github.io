@@ -161,6 +161,7 @@
   .kt .ttl { font-weight:800; color:#191f28; font-size:14.5px; background:#e8f3ff; letter-spacing:2px; border-color:#d1d6db; }
   .kt .note { color:#6b7684; font-size:12px; }
   .kt tr.we td { background:#fafbfc; }
+  @media screen { .kt tr[data-wd] { cursor:pointer; } .kt tr[data-wd]:hover td { background:#e8f3ff; } }
   .kt .sun, .kt .hol { color:#e5383b; font-weight:600; } .kt .sat { color:#3182f6; font-weight:600; }
   .kt .ti { color:#191f28; font-weight:700; } .kt .to { color:#191f28; font-weight:700; }
   .kt .nd { font-size:10px; font-weight:500; color:#8b95a1; }
@@ -872,7 +873,7 @@
     return Math.max(end, dayStart + (24 + NIGHT_UNTIL_H) * 3600 * 1000);
   }
   const API_URL = 'https://script.google.com/macros/s/AKfycbz2JDvgmLBp1pYNwQiugaEPmIAR8C9f4fESfAICl5dmrbfS3RxNDce04pqRSEsf8q09/exec';
-  const VER = '2026-11-24 11:40';
+  const VER = '2026-12-01 18:30';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
@@ -1185,7 +1186,7 @@
   function closeDrawer() { dk = null; $('drawer').classList.add('hidden'); document.querySelectorAll('.grid td.sel').forEach((e) => e.classList.remove('sel')); }
   function renderDrawer() {
     const box = $('drawer');
-    if (!dk || !D || view !== 'grid') { box.classList.add('hidden'); return; }
+    if (!dk || !D || (view !== 'grid' && view !== 'card')) { box.classList.add('hidden'); return; }
     const items = D.recs.filter((r) => r.no === dk.no && r.wd === dk.wd).sort((a, b) => a.at - b.at);
     let h = '<div style="display:flex;align-items:center"><h2 style="flex:1">' + esc(nameOf(dk.no) || dk.no) + '</h2><button class="btn sm" data-act="closeDrawer">' + ic('x', 15) + '닫기</button></div>' +
       '<div class="sub">' + md(dk.wd) + ' 근무 · 값을 바꾸면 바로 저장돼요</div>';
@@ -1681,7 +1682,7 @@
       // 빠진 기록 안내 (원래 근무 기준, 대타만 한 날은 안내하지 않음)
       const rm = !c || (!c.i && !c.o) ? '' : !c.i ? '출근 기록 없음' : !c.o ? (wd === todayStr() ? '' : '퇴근 기록 없음') : '';
       const pl = (r) => '<td class="pl">' + (r ? esc(r.place || '') : '') + '</td>';
-      rows += '<tr' + (w === 0 || w === 6 ? ' class="we"' : '') + '><td class="' + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') + '">' + String(d).padStart(2, '0') + ' ' + WEEK[w] + '</td>' +
+      rows += '<tr data-wd="' + (!own.length && carried.length ? prevWd0 : wd) + '"' + (w === 0 || w === 6 ? ' class="we"' : '') + '><td class="' + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') + '">' + String(d).padStart(2, '0') + ' ' + WEEK[w] + '</td>' +
         '<td>' + tm(in1, 'ti') + '</td>' + pl(in1) + '<td>' + tm(out1, 'to') + '</td>' + pl(out1) +
         (rm ? '<td colspan="4" class="rm bad">' + rm + '</td>' : '<td>' + tm(in2, 'ti') + '</td>' + pl(in2) + '<td>' + tm(out2, 'to') + '</td>' + pl(out2)) + '</tr>';
     }
@@ -1706,7 +1707,7 @@
     $('filters').innerHTML = '<select id="cardSel">' + staff.map((s) => opt(s.no, cardNo, s.name + (s.dept ? ' · ' + s.dept : ''))).join('') + '</select>' +
       '<button class="btn" data-act="cardAll">' + ic('print', 16) + '전체 인쇄</button>';
     const s = staff.filter((x) => x.no === cardNo)[0];
-    $('view').innerHTML = s ? '<div class="pad"><div class="hint noprint">예전 지문 기계 카드와 같은 양식이에요. 지각·조퇴는 주간 09:00~18:00, 야간 17:00~다음날 09:00 기준으로 세고, 16·17시대 퇴근은 근태기록표처럼 18시대로 인정해요. 퇴근 뒤 3시간 안에 다시 출근한 날(대타로 이어서 근무)과 밤샘 대타 다음날은 지각·조퇴로 세지 않아요.</div>' +
+    $('view').innerHTML = s ? '<div class="pad"><div class="hint noprint">예전 지문 기계 카드와 같은 양식이에요. 지각·조퇴는 주간 09:00~18:00, 야간 17:00~다음날 09:00 기준으로 세고, 16·17시대 퇴근은 근태기록표처럼 18시대로 인정해요. 퇴근 뒤 3시간 안에 다시 출근한 날(대타로 이어서 근무)과 밤샘 대타 다음날은 지각·조퇴로 세지 않아요.<br><b>날짜 줄을 누르면 오른쪽에서 그날 기록을 넣거나 고칠 수 있어요.</b></div>' +
       '<div class="kcards">' + cardHtml(s) + '</div></div>' : '<div class="empty">직원이 없어요</div>';
   }
 
@@ -1718,8 +1719,8 @@
   }
   function render() {
     setYm();
-    if (view !== 'grid') $('drawer').classList.add('hidden');
-    if (view === 'card') { if (D) renderCard(); return; }
+    if (view !== 'grid' && view !== 'card') $('drawer').classList.add('hidden');
+    if (view === 'card') { if (D) { renderCard(); renderDrawer(); } return; }
     if (view === 'conv') return renderConv();
     if (view === 'today') return renderToday();
     if (view === 'log') return renderLog();
@@ -1916,6 +1917,8 @@
       return;
     }
     const td = ev.target.closest('.grid td.c');
+    const kr = ev.target.closest('.kcard tr[data-wd]');   // 출퇴근카드: 날짜 줄을 누르면 그날 기록을 옆 칸에서 고침
+    if (kr && D && view === 'card' && cardNo) { dk = { no: cardNo, wd: kr.dataset.wd }; renderDrawer(); return; }
     if (td && D) { dk = { no: td.dataset.no, wd: td.dataset.wd }; document.querySelectorAll('.grid td.sel').forEach((e) => e.classList.remove('sel')); td.classList.add('sel'); renderDrawer(); }
   });
   document.addEventListener('change', async (ev) => {
@@ -1923,7 +1926,7 @@
     if (t.id === 'staffAll') { staffAll = t.checked; renderStaff(); return; }
     if (t.id === 'shPlace') { shPlace = t.value; store.set('shPlace', shPlace); renderSheet(); loadSheet(); return; }
     if (t.id === 'shOnly') { shOnly = t.checked; store.set('shOnly', shOnly ? '1' : '0'); renderSheet(); return; }
-    if (t.id === 'cardSel') { cardNo = t.value; store.set('cardNo', cardNo); renderCard(); return; }
+    if (t.id === 'cardSel') { cardNo = t.value; store.set('cardNo', cardNo); closeDrawer(); renderCard(); return; }
     if (t.matches('[data-selall]')) { sel.clear(); if (t.checked) listRows().forEach((r) => sel.add(r.id)); renderList(); return; }
     if (t.matches('[data-sel]')) { const id = t.closest('[data-id]').dataset.id; if (t.checked) sel.add(id); else sel.delete(id); bulkBar(); return; }
     const f = t.closest('[data-fil]');
@@ -1951,6 +1954,7 @@
       if (v === old) return;
       enqueue({ op: 'cls', row: rec.row, no: rec.no, cls: v }, rec.name + ' ' + rec.wd.slice(5) + ' 근무 구분');
       rec.cls = v; cache[ym] = D;
+      if (view === 'card') renderCard();
       renderDrawer();
       toast(rec.name + ' ' + rec.wd.slice(5) + ' ' + rec.time + ' 출근을 ' + (v === '정상' ? '정상 근무로' : v === '연장' ? '연장(대타)으로' : '자동으로') + ' 정했어요');
       return;
@@ -1961,6 +1965,7 @@
     if (!rec) return;
     const ok = saveEdit(rec, readRow(tr));
     if (view === 'grid') { renderGrid(); if (!ok) renderDrawer(); }   // 표는 다시 그리고, 고치던 줄은 그대로 둠(틀렸을 때만 되돌림)
+    else if (view === 'card') { renderCard(); if (!ok) renderDrawer(); }
     else if (!ok) renderList();
   });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && dk) closeDrawer(); });
