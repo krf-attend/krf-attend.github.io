@@ -237,7 +237,7 @@
     <button id="logoutBtn" class="hidden">로그아웃</button>
     <button id="pushBtn" class="hidden">🔔 등록 신청 알림 받기</button>
     <div id="msg"></div>
-    <div id="ver">화면 버전 2026-11-24 09:30</div>
+    <div id="ver">화면 버전 2026-12-02 06:10</div>
   </section>
 
   <section id="picker" class="hidden">
@@ -1521,7 +1521,7 @@
   const todayStr = () => { const t = new Date(); return ymStr(t) + '-' + String(t.getDate()).padStart(2, '0'); };
   // 관리자가 보정으로 넣은 시각에는 * 표시
   const tmS = (it) => it.time + (it.fix ? '*' : '');
-  let histDays = {};
+  let histDays = {}, histPrev = {};   // histPrev: 지난달 근무 중 이번 달에 퇴근한 것 (1일 칸에 보여 주려고)
   // 시각 뒤에 출퇴근 장소를 작게 붙임
   function tmP(it) {
     const p = String(it.place || '').replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
@@ -1545,15 +1545,17 @@
     const dt = new Date(date + 'T00:00:00');
     let html = '<div class="hdate">' + (dt.getMonth() + 1) + '월 ' + dt.getDate() + '일 (' + WEEK[dt.getDay()] + ')</div>';
     const day = histDays[date];
-    // 전날 출근해서 이 날 퇴근한 근무
+    // 전날 출근해서 이 날 퇴근한 근무 (1일이면 지난달 마지막 날 근무도)
     let carried = 0;
-    Object.keys(histDays).forEach((k) => {
+    const pool = Object.assign({}, histPrev, histDays);
+    Object.keys(pool).forEach((k) => {
       if (k === date) return;
-      pairsOf(histDays[k]).forEach((p) => {
+      pairsOf(pool[k]).forEach((p) => {
         if (!p.out || p.out.day !== date) return;
         carried++;
         if (p.in) html += '<div class="hrow"><span class="in">출근</span> 전날 ' + tmP(p.in) + ' → <span class="out">퇴근</span> ' + tmP(p.out) +
-          ' <span class="dur">(' + hm(p.out.at - p.in.at) + ')</span></div>';
+          ' <span class="dur">(' + hm(p.out.at - p.in.at) + ')</span></div>' +
+          (histPrev[k] && histNo !== null ? '<div style="font-size:13px;color:#888;margin:2px 4px 6px">지난달 ' + Number(k.slice(5, 7)) + '월 ' + Number(k.slice(8)) + '일 근무예요. 고치려면 ◀로 ' + Number(k.slice(5, 7)) + '월에 가서 ' + Number(k.slice(8)) + '일을 눌러 주세요</div>' : '');
         else html += '<div class="hrow"><span class="out">퇴근</span> ' + tmP(p.out) + '</div>';
       });
     });
@@ -1642,9 +1644,25 @@
     let h = 0; for (let i = 0; i < p.length; i++) h = (h * 31 + p.charCodeAt(i)) >>> 0;
     return HIST_PAL[h % HIST_PAL.length];
   }
+  // 지난달 기록 중 이번 달에 찍은 퇴근이 있는 근무 (지난달 마지막 날 야간 근무). 아직 안 받았으면 받은 뒤 다시 그림
+  function histPrevDays() {
+    const [y, m] = histYM.split('-').map(Number), pm = ymStr(new Date(y, m - 2, 1)), c = histCache[histKey(pm)];
+    if (c && c.d) {
+      const o = {};
+      c.d.days.forEach((day) => { if (day.items.some((it) => it.type === '퇴근' && it.day && it.day.slice(0, 7) === histYM)) o[day.date] = day; });
+      return o;
+    }
+    const ym = histYM, no = histNo;
+    histFetch(pm).then((r) => {
+      if (!r || !r.ok || histYM !== ym || histNo !== no || $('hist').classList.contains('hidden')) return;
+      const cc = histCache[histKey(ym)];
+      if (cc && cc.d) drawHist(cc.d);
+    });
+    return {};
+  }
   function drawHist(d) {
     const [y, m] = histYM.split('-').map(Number);
-    histDays = {};
+    histDays = {}; histPrev = histPrevDays();
     let total = 0;
     d.days.forEach((day) => {
       histDays[day.date] = day;
@@ -1654,13 +1672,19 @@
     // 장소마다 밑줄 색을 정해 달력 칸에서 어디 출퇴근인지 보이게 함
     const seen = {};
     d.days.forEach((day) => day.items.forEach((it) => { if (it.place) seen[it.place] = 1; }));
+    Object.keys(histPrev).forEach((k) => histPrev[k].items.forEach((it) => { if (it.place && it.type === '퇴근' && it.day && it.day.slice(0, 7) === histYM) seen[it.place] = 1; }));
     Object.keys(seen).forEach((p) => { histPC[p] = placeColor(p); });
     const tmC = (it) => '<span' + (histPC[it.place] ? ' style="border-bottom:3px solid ' + histPC[it.place] + '"' : '') + '>' + tmS(it) + '</span>';
     const pleg = !Object.keys(seen).length ? '' : '<div class="pleg">' + Object.keys(seen).sort().map((p) => '<span><i style="background:' + histPC[p] + '"></i>' + esc(p) + '</span>').join('') + '</div>';
     const cellOf = {};
+    // 퇴근은 찍은 날짜 칸에 (PC 화면·근태기록표와 같음): 다음 달 1일 아침 퇴근은 다음 달 1일 칸에, 지난달 마지막 날 근무의 퇴근은 이 달 1일 칸에
     d.days.forEach((day) => day.items.forEach((it) => {
-      const k = (it.day && it.day.slice(0, 7) === histYM) ? it.day : day.date;   // 다음 달로 넘어가는 퇴근만 근무일 칸에
+      const k = it.day || day.date;
+      if (k.slice(0, 7) !== histYM) return;
       (cellOf[k] = cellOf[k] || []).push({ it: it, wd: day.date });
+    }));
+    Object.keys(histPrev).forEach((k) => histPrev[k].items.forEach((it) => {
+      if (it.type === '퇴근' && it.day && it.day.slice(0, 7) === histYM) (cellOf[it.day] = cellOf[it.day] || []).push({ it: it, wd: k });
     }));
     let html = '<div class="cal">' + WEEK.map((w, k) => '<div class="cw' + (k === 0 ? ' sun' : k === 6 ? ' sat' : '') + '">' + w + '</div>').join('');
     const first = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate();
