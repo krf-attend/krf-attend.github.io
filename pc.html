@@ -873,7 +873,7 @@
     return Math.max(end, dayStart + (24 + NIGHT_UNTIL_H) * 3600 * 1000);
   }
   const API_URL = 'https://script.google.com/macros/s/AKfycbz2JDvgmLBp1pYNwQiugaEPmIAR8C9f4fESfAICl5dmrbfS3RxNDce04pqRSEsf8q09/exec';
-  const VER = '2026-12-01 18:30';
+  const VER = '2026-12-02 05:40';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
@@ -1123,6 +1123,24 @@
   }
 
   // ── 월간 표 ──
+  // 지난달 기록: 1일 줄(칸)에 전달 마지막 날 야간 근무의 다음날 퇴근을 보여 주려고 조용히 불러 둠
+  const prevBusy = {};
+  function prevYm() { const [y, m] = ym.split('-').map(Number); return ymStr(new Date(y, m - 2, 1)); }
+  function prevBy() {
+    const p = prevYm();
+    if (cache[p]) return byNoWd(cache[p]);
+    if (!prevBusy[p]) {
+      prevBusy[p] = 1;
+      call('adminMonthRecs', { month: p }).then((d) => {
+        delete prevBusy[p];
+        if (!d || !d.ok || cache[p]) return;
+        d.recs.forEach((r) => { r.id = 'r' + (++idSeq); });
+        cache[p] = d;
+        if (prevYm() === p && D && (view === 'card' || view === 'grid')) render();
+      }).catch(() => { delete prevBusy[p]; });
+    }
+    return {};
+  }
   function byNoWd(d) {
     const by = {};
     (d || D).recs.forEach((r) => { const a = (by[r.no] = by[r.no] || {}); (a[r.wd] = a[r.wd] || []).push(r); });
@@ -1144,7 +1162,7 @@
   }
   function renderGrid() {
     const [y, m] = ym.split('-').map(Number), last = new Date(y, m, 0).getDate(), today = todayStr();
-    const by = byNoWd(), staff = gridStaff(by), seen = {};
+    const by = byNoWd(), staff = gridStaff(by), seen = {}, pby = prevBy(), prevLast = prevYm() + '-' + String(new Date(y, m - 1, 0).getDate()).padStart(2, '0');
     let h = '<div class="pad"><table class="grid"><thead><tr><th class="st">직원</th>';
     for (let d = 1; d <= last; d++) {
       const wd = new Date(y, m - 1, d).getDay(), date = ym + '-' + String(d).padStart(2, '0');
@@ -1159,20 +1177,20 @@
         const items = (by[s.no] || {})[date] || [];
         // 야간 근무: 다음날 찍은 퇴근은 실제로 퇴근한 날 칸에 보여 줌 (전날 근무의 퇴근은 ↙ 표시)
         const prev = d > 1 ? ym + '-' + String(d - 1).padStart(2, '0') : '';
-        const carried = prev ? ((by[s.no] || {})[prev] || []).filter((r) => r.type === '퇴근' && r.day === date) : [];
-        const lastDay = d === last;   // 달 마지막 날 근무의 다음날 퇴근은 다음 달 칸이 없으니 이 칸에 ↗로 둠
+        // 1일 칸: 지난달 마지막 날 야간 근무의 퇴근도 이 칸에 ↙로 (퇴근은 찍은 날짜의 달에 보여 줌)
+        const carried = (prev ? ((by[s.no] || {})[prev] || []) : ((pby[s.no] || {})[prevLast] || [])).filter((r) => r.type === '퇴근' && r.day === date);
         let cell = '';
         carried.forEach((r) => { if (r.place) seen[r.place] = 1; cell += '<div class="out">' + tmCarried(r) + '</div>'; });
         if (items.length) {
           days++;
           pairs(items).forEach((p) => { if (p.in && p.out) tot += p.out.at - p.in.at; });
           items.forEach((r) => { if (r.place) seen[r.place] = 1; });
-          const c = cellInfo(items, date), outsHere = c.outs.filter((r) => r.day === date || lastDay);
+          const c = cellInfo(items, date), outsHere = c.outs.filter((r) => r.day === date);
           cell += c.ins.length ? '<div class="in">' + tm(c.ins[0]) + '</div>' : '<div><span class="miss">출근?</span></div>';
           cell += outsHere.length ? '<div class="out">' + tm(outsHere[outsHere.length - 1]) + '</div>' : (c.needOut ? '<div><span class="miss">퇴근?</span></div>' : '');
           if (items.length > 2) cell += '<div class="more">' + items.length + '건</div>';
         }
-        h += '<td class="c' + (wd === 0 || wd === 6 ? ' we' : '') + (dk && dk.no === s.no && dk.wd === date ? ' sel' : '') + '" data-no="' + esc(s.no) + '" data-wd="' + (!items.length && carried.length ? prev : date) + '">' + cell + '</td>';   // 전날 근무의 퇴근만 있는 칸은 누르면 그 근무일을 엶
+        h += '<td class="c' + (wd === 0 || wd === 6 ? ' we' : '') + (dk && dk.no === s.no && dk.wd === date ? ' sel' : '') + '" data-no="' + esc(s.no) + '" data-wd="' + (!items.length && carried.length && prev ? prev : date) + '">' + cell + '</td>';   // 전날 근무의 퇴근만 있는 칸은 누르면 그 근무일을 엶
       }
       h += '<td class="tot">' + days + '일<small>' + hm(tot) + '</small></td></tr>';
     });
@@ -1199,6 +1217,11 @@
       return '<td><select data-c="cls" title="출퇴근카드에서 정상 근무는 출퇴근 칸, 연장 근무는 연장 칸에 들어가요 (연장은 지각·조퇴로 세지 않음)">' +
         opt('', cur, '자동(' + auto + ')') + opt('정상', cur, '정상 근무') + opt('연장', cur, '연장(대타)') + '</select></td>';
     };
+    if (dk.wd.slice(8) === '01') {   // 지난달 마지막 날 야간 근무의 이날 아침 퇴근은 지난달 기록이라 여기서는 안내만
+      const [py, pm] = prevYm().split('-').map(Number), pl = prevYm() + '-' + String(new Date(py, pm, 0).getDate()).padStart(2, '0');
+      const pc = ((prevBy()[dk.no] || {})[pl] || []).filter((r) => r.type === '퇴근' && r.day === dk.wd);
+      if (pc.length) h += '<div class="sub2" style="margin:8px 0">' + pc.map((r) => esc(r.time)).join(', ') + ' 퇴근은 ' + pm + '월 ' + pl.slice(8) + '일 야간 근무의 퇴근이에요. 고치려면 위쪽 ◀(이전 달)를 눌러 ' + pm + '월로 가서 ' + Number(pl.slice(8)) + '일을 눌러 주세요.</div>';
+    }
     if (!items.length) h += '<div class="sub2" style="margin:8px 0">이 날 기록이 없어요</div>';
     else h += '<table><tbody>' + items.map((r) => '<tr class="ed keep' + (r.pend ? ' pend' : '') + '" data-id="' + r.id + '">' + edCells(r) + clsSel(r) +
       '<td><button class="btn sm no" data-act="del" title="지우기">' + ic('trash', 15) + '</button></td></tr>').join('') + '</tbody></table>' +
@@ -1652,14 +1675,14 @@
   }
   function cardHtml(s) {
     const [y, m] = ym.split('-').map(Number), last = new Date(y, m, 0).getDate(), mm = String(m).padStart(2, '0');
-    const by = byNoWd()[s.no] || {}, range = y + '/' + mm + '/01 ~ ' + mm + '/' + String(last).padStart(2, '0'), shift = s.shift || '';
+    const by = byNoWd()[s.no] || {}, pby = prevBy()[s.no] || {}, range = y + '/' + mm + '/01 ~ ' + mm + '/' + String(last).padStart(2, '0'), shift = s.shift || '';
     let rows = '', work = 0, lateN = 0, lateM = 0, earlyN = 0, earlyM = 0;
     for (let d = 1; d <= last; d++) {
       const wd = ym + '-' + String(d).padStart(2, '0'), w = new Date(y, m - 1, d).getDay(), items = by[wd] || [];
       const prevWd0 = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);   // 전날 (1일이면 지난달 마지막 날)
       const tm = (r, cls) => r ? '<span class="' + cls + '">' + esc(r.time) + '</span>' + (r.day !== wd ? '<span class="nd"> 다음날</span>' : '') : '';   // 제출용이라 보정(*) 표시는 넣지 않음
       const prevWd = d > 1 ? ym + '-' + String(d - 1).padStart(2, '0') : '';
-      const prevItems = prevWd ? (by[prevWd] || []) : [];
+      const prevItems = prevWd ? (by[prevWd] || []) : (pby[prevWd0] || []);   // 1일은 지난달 마지막 날 기록
       // 전날 시작한 근무의 이날 아침 퇴근: 근무일이 전날로 들어간 것 + 근무일이 이날로 잘못 들어갔지만(관리자 추가 등) 전날 오후 출근 뒤이고 이날 첫 출근보다 앞선 오전 퇴근
       const ownIns = items.filter((r) => r.type === '출근').sort((a, b) => a.at - b.at), firstIn = ownIns.length ? ownIns[0].at : Infinity;
       const prevNightIn = prevItems.some((r) => r.type === '출근' && hourOf(r) >= 14);
@@ -1667,10 +1690,10 @@
       const carried = prevItems.filter((r) => r.type === '퇴근' && r.day === wd).concat(wrongWd).sort((a, b) => a.at - b.at);
       const own = items.filter((r) => wrongWd.indexOf(r) < 0);
       const sp = splitShifts(own, [], shift), prevSp = splitShifts(prevItems, wrongWd, shift);
-      const c = own.length ? cardDay(sp, wd, by[prevWd0] || [], carried, ownIns, shift) : null;
+      const c = own.length ? cardDay(sp, wd, by[prevWd0] || pby[prevWd0] || [], carried, ownIns, shift) : null;
       if (c) { work++; if (c.late) { lateN++; lateM += c.late; } if (c.early) { earlyN++; earlyM += c.early; } }
-      // 퇴근은 찍은 날짜 줄에 보여 줌 (다음날 아침 퇴근은 다음 줄로, 달 마지막 날만 이 줄에 '다음날'로)
-      const here = (r) => (r && (r.day === wd || d === last) ? r : null);
+      // 퇴근은 찍은 날짜 줄에 보여 줌 (다음날 아침 퇴근은 다음 줄로, 달 마지막 날 근무의 퇴근은 다음 달 카드 1일 줄로)
+      const here = (r) => (r && r.day === wd ? r : null);
       const in1 = sp.reg.i, in2 = sp.ext ? sp.ext.i : null;
       let out1 = here(sp.reg.o), out2 = sp.ext ? here(sp.ext.o) : null;
       // 전날 근무의 이날 아침 퇴근: 전날 줄에서 대타(연장)로 시작한 근무의 퇴근이면 '연장 퇴근' 칸, 원래 근무의 퇴근이면 '퇴근' 칸
@@ -1682,7 +1705,7 @@
       // 빠진 기록 안내 (원래 근무 기준, 대타만 한 날은 안내하지 않음)
       const rm = !c || (!c.i && !c.o) ? '' : !c.i ? '출근 기록 없음' : !c.o ? (wd === todayStr() ? '' : '퇴근 기록 없음') : '';
       const pl = (r) => '<td class="pl">' + (r ? esc(r.place || '') : '') + '</td>';
-      rows += '<tr data-wd="' + (!own.length && carried.length ? prevWd0 : wd) + '"' + (w === 0 || w === 6 ? ' class="we"' : '') + '><td class="' + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') + '">' + String(d).padStart(2, '0') + ' ' + WEEK[w] + '</td>' +
+      rows += '<tr data-wd="' + (!own.length && carried.length && prevWd ? prevWd0 : wd) + '"' + (w === 0 || w === 6 ? ' class="we"' : '') + '><td class="' + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') + '">' + String(d).padStart(2, '0') + ' ' + WEEK[w] + '</td>' +
         '<td>' + tm(in1, 'ti') + '</td>' + pl(in1) + '<td>' + tm(out1, 'to') + '</td>' + pl(out1) +
         (rm ? '<td colspan="4" class="rm bad">' + rm + '</td>' : '<td>' + tm(in2, 'ti') + '</td>' + pl(in2) + '<td>' + tm(out2, 'to') + '</td>' + pl(out2)) + '</tr>';
     }
