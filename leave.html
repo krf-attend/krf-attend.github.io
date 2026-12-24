@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>KRF출퇴근 · 연차관리</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#191f28;--mut:#6b7684;--teal:#3182f6;--on:#fff;--pale:#e8f3ff;--rule:#e1e4ea;--red:#d6383d}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Pretendard Variable',Pretendard,"Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all}
+h1,h2,h3,p{margin:0}h1{font-size:30px;line-height:1.1}h2{font-size:22px}h3{font-size:17px}
+.w{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}small,.mut{color:var(--mut);font-size:14px}
+button,input,select{font:inherit;color:inherit;min-height:38px;border:1px solid #d5d9e0;background:var(--bg);border-radius:9px;padding:5px 12px}
+button{cursor:pointer;white-space:nowrap}button:hover{border-color:var(--teal)}.go{background:var(--teal);color:var(--on);border-color:var(--teal);font-weight:700}.del{color:var(--red)}
+button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+label.f{display:grid;gap:4px;font-size:14px;font-weight:500}label.f input,label.f select{font-size:16px;font-weight:400;width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row.b{justify-content:space-between}
+table{width:100%;border-collapse:collapse}th{font-size:14px;text-align:left;color:var(--mut);font-weight:500;border-bottom:2px solid var(--ink);padding:8px}td{border-bottom:1px solid var(--rule);padding:9px 8px;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:4px;border:1px solid var(--teal);color:var(--teal)}.tag.n{background:var(--teal);color:var(--on)}
+.neg{color:var(--red)!important}.big{font-weight:700;font-size:18px;white-space:nowrap}td small{display:block}
+.seg{display:flex;flex-wrap:wrap;gap:6px;border:0;padding:0;margin:0}.seg label{position:relative}.seg input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.seg span{display:grid;place-items:center;min-height:44px;padding:6px 14px;border:1px solid var(--rule);border-radius:6px}.seg input:checked+span{background:var(--teal);color:var(--on);border-color:var(--teal);font-weight:700}.seg input:focus-visible+span{outline:3px solid var(--teal);outline-offset:2px}
+@media(max-width:760px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0 3px 8em}.stack td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-8em;color:var(--mut);font-size:14px}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>nav{display:flex;gap:6px;overflow-x:auto;padding-block:14px 0}nav a{flex:none;color:var(--mut);text-decoration:none;padding:8px 14px;border-radius:9px;font-weight:600}nav a[aria-current]{background:var(--pale);color:#1b64da}#today{margin-left:auto;align-self:center;color:var(--mut);font-size:13.5px}main{padding-block:16px 90px}section{display:grid;gap:16px}#msg{background:var(--pale);padding:10px 14px;margin-bottom:14px;border-radius:9px}</style>
+<nav class="w" aria-label="연차관리 화면"><a href="#status">현황</a><a href="#comp">대체휴가 등록</a><a href="#log">전체 기록</a><a href="#staff">입사일·설정</a><span id="today"></span></nav>
+<main class="w"><p id="msg" role="status">자료를 불러오는 중이에요…</p>
+
+<div id="body"><section id="v-status"><div class="row b"><div class="row">
+<fieldset class="seg" aria-label="근무형태"><label><input type="radio" name="sf" id="sf0" value="" checked><span>전체</span></label><label><input type="radio" name="sf" id="sf1" value="주간"><span>주간</span></label><label><input type="radio" name="sf" id="sf2" value="야간"><span>야간</span></label></fieldset>
+<input id="q" type="search" placeholder="이름 찾기" aria-label="이름 찾기" style="width:150px"><label class="row"><input type="checkbox" id="showOut" style="min-height:22px;width:22px">퇴사자 포함</label></div>
+<div class="row"><button id="xls">엑셀로 저장</button><button class="go" id="add">휴가 입력</button></div></div>
+<table class="stack"><thead><tr><th>성명</th><th>입사일·근속</th><th>연차기간</th><th>발생</th><th>사용</th><th>남은 연차</th><th>남은 대체휴가</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<p class="mut">이름을 누르면 개인별 내역을 보고 지울 수 있어요. 미리 넣어 둔 예정 휴가도 이번 연차기간 안이면 사용으로 빠집니다.</p></section>
+
+<style>.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:36px;align-items:start}.two>div{display:grid;gap:14px}@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ppl{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}.ppl span{width:100%}.ev{border-top:1px solid var(--rule);padding-top:12px;display:grid;gap:8px}.chip{padding:4px 12px}</style>
+<section id="v-comp"><div class="two"><div><h2>참석자 대체휴가 등록</h2>
+<fieldset class="seg" id="evs" aria-label="행사"><label><input type="radio" name="ev" id="ev0" value="사례회의" checked><span>사례회의</span></label><label><input type="radio" name="ev" id="ev1" value="전체회식"><span>전체회식</span></label><label><input type="radio" name="ev" id="ev2" value="기타"><span>기타</span></label></fieldset>
+<div class="g2"><label class="f">날짜<input type="date" id="cDate"></label><label class="f">1인당 발생 시간<input type="number" id="cH" min="0.5" step="0.5"></label></div>
+<label class="f">메모 (선택)<input id="cNote" maxlength="60"></label>
+<div class="row b"><h3>참석한 사람</h3><div class="row"><button id="pickN">야간 모두</button><button id="pickD">주간 모두</button><button id="pick0">해제</button></div></div>
+<small>야간</small><div class="seg ppl" id="pn"></div><small>주간</small><div class="seg ppl" id="pd"></div>
+<button class="go" id="cSave">등록</button></div>
+<div><h2>등록한 대체휴가</h2><div id="events" style="display:grid;gap:14px"></div></div></div></section>
+
+<section id="v-log"><div class="row b"><h2>전체 기록</h2><div class="row"><select id="lk" aria-label="종류"><option value="">모든 종류</option><option value="use">연차 사용</option><option value="cuse">대체휴가 사용</option><option value="comp">대체휴가 발생</option><option value="adj">연차 조정</option></select><input id="lq" type="search" placeholder="이름 찾기" aria-label="기록에서 이름 찾기" style="width:150px"></div></div>
+<table class="stack"><thead><tr><th>날짜</th><th>성명</th><th>종류</th><th>일수·시간</th><th>메모</th><th>입력한 사람</th><th></th></tr></thead><tbody id="logs"></tbody></table></section>
+
+<section id="v-staff"><div class="row b"><div><h2>입사일·퇴사일</h2><p class="mut">이름·근무형태(주간/야간)·직원 추가는 왼쪽 ‘직원’ 메뉴에서 고쳐 주세요. 여기에 바로 따라옵니다.</p></div><div><button id="imp">엑셀에서 입사일 가져오기</button><input type="file" id="impF" accept=".xlsx,.xls" hidden></div></div><p id="impR" class="pv" hidden style="white-space:pre-line"></p>
+<table class="stack"><thead><tr><th>사번</th><th>성명</th><th>근무형태</th><th>입사일</th><th>퇴사일</th><th></th></tr></thead><tbody id="emps"></tbody></table>
+<div class="two" style="margin-top:20px"><div><h2>이미 쓴 연차 한꺼번에 넣기</h2><p class="mut">프로그램을 쓰기 전에 이번 연차기간에 이미 쓴 연차를 넣어 주세요. ‘기존 사용분’ 기록으로 추가됩니다.</p><div id="init" style="display:grid;gap:6px"></div><button class="go" id="iSave">한꺼번에 저장</button></div>
+<div><h2>계산 기준</h2><div class="g2"><label class="f">주간 1일 시간<input type="number" id="sDay" min="1" max="24" step="0.5"></label><label class="f">야간 1일 시간<input type="number" id="sNight" min="1" max="24" step="0.5"></label><label class="f">사례회의 시간<input type="number" id="sMeet" min="0.5" step="0.5"></label><label class="f">전체회식 시간<input type="number" id="sDin" min="0.5" step="0.5"></label></div>
+<label class="f">입사 1년 미만 연차<select id="sFirst"><option value="monthly">한 달 지날 때마다 1일 (최대 11일)</option><option value="once">입사일에 11일 한꺼번에</option></select></label>
+<h3>근속연수별 연차 일수</h3><div id="tbl" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px"></div><button class="go" id="sSave">기준 저장</button></div></div></section></div></main>
+
+<style>dialog{border:0;border-radius:10px;background:var(--bg);color:var(--ink);width:min(620px,calc(100vw - 24px));max-height:92dvh;padding:22px;box-shadow:0 10px 50px #0006}dialog::backdrop{background:#0008}dialog form,dialog>div{display:grid;gap:14px}.pv{background:var(--pale);padding:10px 14px;border-radius:6px}.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.figs b{display:block;font-size:21px}#toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:flex;gap:14px;align-items:center;width:max-content;max-width:calc(100vw - 24px);z-index:9}#toast button{background:none;border-color:currentColor;min-height:36px}@media(max-width:480px){.figs{grid-template-columns:1fr}}</style>
+<dialog id="dF" aria-labelledby="fT"><form id="fF"><h2 id="fT">휴가 입력</h2><label class="f">직원<select id="fE"></select></label>
+<fieldset class="seg" aria-label="종류"><label><input type="radio" name="fk" id="fk0" value="use"><span>연차 사용</span></label><label><input type="radio" name="fk" id="fk1" value="cuse"><span>대체휴가 사용</span></label><label><input type="radio" name="fk" id="fk2" value="comp"><span>대체휴가 발생</span></label><label><input type="radio" name="fk" id="fk3" value="adj"><span>연차 조정</span></label></fieldset>
+<div class="row" id="quick"></div><div class="figs"><label class="f">날짜<input type="date" id="fDate" required></label><label class="f">일수<input type="number" id="fD" step="1"></label><label class="f">시간<input type="number" id="fH" step="0.5"></label></div>
+<label class="f">메모 (선택)<input id="fN" maxlength="60"></label><p class="pv" id="fP" aria-live="polite"></p><div class="row" style="justify-content:end"><button type="button" data-close>닫기</button><button class="go">저장</button></div></form></dialog>
+<dialog id="dP" aria-labelledby="pT"><div id="pB"></div></dialog>
+<dialog id="dE" aria-labelledby="eT"><form id="eF"><h2 id="eT">직원</h2><div class="g2"><label class="f">입사일<input type="date" id="eH" required></label><label class="f">퇴사일 (있으면)<input type="date" id="eL"></label></div><p class="neg" id="eErr"></p><div class="row" style="justify-content:end"><button type="button" data-close>닫기</button><button class="go">저장</button></div></form></dialog>
+<div id="toast" role="status" hidden><span></span><button>되돌리기</button></div>
+
+<script id="calc">
+const DEF={dayH:8,nightH:8,meet:3,dinner:2,first:'monthly',table:[11,15,15,16,16,17,17,18,18,19,19,20,20,21,21,22,22,23,23,24,24,25,25]};
+const iso=(y,m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+function addM(s,n){const[y,m,d]=s.split('-').map(Number),t=y*12+m-1+n,Y=Math.floor(t/12),M=t%12+1;return iso(Y,M,Math.min(d,new Date(Date.UTC(Y,M,0)).getUTCDate()))}
+function prev(s){const[y,m,d]=s.split('-').map(Number),t=new Date(Date.UTC(y,m-1,d-1));return iso(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate())}
+const r2=x=>Math.round(x*100)/100;
+const HD=(e,c)=>e.shift==='야간'?c.nightH:c.dayH;
+const hrs=(l,H)=>(l.d||0)*H+(l.h||0);
+function fmt(h,H){h=r2(h);const a=Math.abs(h),d=Math.floor(a/H+1e-9),r=r2(a-d*H);return(h<0?'-':'')+(d&&r?`${d}일 ${r}시간`:d?`${d}일`:r?`${r}시간`:'0일')}
+// 직원 한 명의 연차·대체휴가를 계산한다. 단위는 모두 시간.
+function calc(e,logs,c,today){
+  const H=HD(e,c),base=e.leave&&e.leave<today?e.leave:today,sum=(k,a='0',b='9')=>logs.reduce((t,l)=>t+(k===l.kind&&l.date>=a&&l.date<=b?hrs(l,H):0),0);
+  let m=0;while(addM(e.hire,m+1)<=base)m++;
+  const pre=base<e.hire,y=Math.floor(m/12),periods=[];
+  for(let k=0;k<=y;k++){
+    const start=addM(e.hire,12*k),end=prev(addM(e.hire,12*(k+1)));
+    const days=pre?0:k?c.table[Math.min(k,c.table.length-1)]:c.first==='once'?c.table[0]:Math.min(c.table[0],k<y?12:m);
+    const adj=sum('adj',start,end),used=sum('use',start,end);
+    periods.push({k,start,end,days,adj,used,left:days*H+adj-used});
+  }
+  const earned=sum('comp'),cused=sum('cuse');
+  return{H,m,y,pre,periods,cur:periods[y],earned,cused,cleft:earned-cused};
+}
+</script>
+<script>{
+const $=i=>document.getElementById(i),all=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const now=()=>{const d=new Date();return iso(d.getFullYear(),d.getMonth()+1,d.getDate())};
+const dot=s=>esc(String(s).replaceAll('-','.'));
+const KN={use:'연차 사용',cuse:'대체휴가 사용',comp:'대체휴가 발생',adj:'연차 조정'};
+let db=null,emps=[],staff0=[],info={},logs=[],cfg={...DEF},ready={},person=null,editing=null,undoFn=null,tt=0;
+const byId=id=>emps.find(e=>e.id===id&&e.hire),of=id=>logs.filter(l=>l.emp===id);
+const C=e=>calc(e,of(e.id),cfg,now());
+const gone=e=>e.status==='퇴사'||!!(e.leave&&e.leave<now());
+const active=()=>emps.filter(e=>e.hire&&!gone(e));
+const tag=e=>`<span class="tag ${e.shift==='야간'?'n':''}">${esc(e.shift||'근무형태 없음')}</span>`;
+const span=m=>m<12?`${m}개월`:`${Math.floor(m/12)}년${m%12?` ${m%12}개월`:''}`;
+const val=(h,H)=>`<span class="big ${h<0?'neg':''}">${fmt(h,H)}</span><small>총 ${r2(h)}시간</small>`;
+const radio=n=>document.querySelector(`input[name=${n}]:checked`)?.value;
+
+function toast(t,undo){const b=$('toast');b.firstElementChild.textContent=t;undoFn=undo||null;b.lastElementChild.hidden=!undo;b.hidden=false;
+  const d=all('dialog[open]').pop();(d||document.body).append(b);clearTimeout(tt);tt=setTimeout(()=>b.hidden=true,undo?9000:4500)}
+$('toast').lastElementChild.onclick=async()=>{const f=undoFn;undoFn=null;$('toast').hidden=true;if(f&&await run(f))toast('되돌렸어요')};
+async function run(f){
+  if(!db||!ready.emps||!ready.logs||!ready.cfg){toast('아직 저장소에 연결되지 않아 저장할 수 없어요');return false}
+  try{await Promise.race([f(),new Promise((_,n)=>setTimeout(()=>n(new Error('timeout')),20000))]);return true}catch(e){toast(e?.code==='permission-denied'?'관리자만 저장할 수 있어요':'저장하지 못했어요. 잠시 후 다시 눌러 주세요');return false}}
+const body=l=>{const{id,...x}=l;return x};
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+async function putLogs(a){for(const l of a)await db.doc('leaveLogs/'+l.id).set(body(l))}
+async function delLogs(a){a=a.map(l=>({...l}));if(await run(async()=>{for(const l of a)await db.doc('leaveLogs/'+l.id).delete()}))toast(a.length>1?`${a.length}건을 지웠어요`:'기록을 지웠어요',()=>putLogs(a))}
+
+function status(){
+  const f=radio('sf'),q=$('q').value.trim(),out=$('showOut').checked;
+  const L=(out?emps:emps.filter(e=>!gone(e))).filter(e=>(!f||e.shift===f)&&e.name.includes(q));
+  $('rows').innerHTML=L.map(e=>{if(!e.hire)return`<tr><td data-l="성명"><b>${esc(e.name)}</b> ${tag(e)}</td><td data-l="입사일" colspan="6" class="mut">입사일을 넣으면 연차가 계산돼요</td><td data-l="입력"><button data-edit="${esc(e.id)}">입사일 넣기</button></td></tr>`;const c=C(e),p=c.cur;return`<tr><td data-l="성명"><button data-p="${esc(e.id)}"><b>${esc(e.name)}</b></button> ${tag(e)}${gone(e)?'<small>퇴사</small>':e.status==='휴직'?'<small>휴직</small>':''}</td><td data-l="입사일·근속">${dot(e.hire)}<small>${c.pre?'입사 전':span(c.m)}</small></td><td data-l="연차기간">${dot(p.start)}<small>~ ${dot(p.end)}</small></td><td data-l="발생">${fmt(p.days*c.H+p.adj,c.H)}<small>${p.adj?'조정 포함':`총 ${r2(p.days*c.H)}시간`}</small></td><td data-l="사용">${fmt(p.used,c.H)}<small>총 ${r2(p.used)}시간</small></td><td data-l="남은 연차">${val(p.left,c.H)}</td><td data-l="남은 대체휴가">${c.earned||c.cused?val(c.cleft,c.H):'<span class="mut">없음</span>'}</td><td data-l="입력"><button data-add="${esc(e.id)}" aria-label="${esc(e.name)} 휴가 입력">입력</button></td></tr>`}).join('')||`<tr><td colspan="8" data-l="">${emps.length?'조건에 맞는 직원이 없어요.':'등록된 직원이 없어요. 왼쪽 ‘직원’ 메뉴에서 추가해 주세요.'}</td></tr>`}
+
+function comp(){
+  const on=new Set(all('#v-comp .ppl input:checked').map(x=>x.value));
+  for(const[id,s]of[['pn','야간'],['pd','주간']])$(id).innerHTML=active().filter(e=>(e.shift==='야간')===(s==='야간')).map(e=>`<label><input type="checkbox" value="${esc(e.id)}" ${on.has(e.id)?'checked':''}><span>${esc(e.name)}</span></label>`).join('')||'<small>해당 직원이 없어요</small>';
+  cnt();
+  const g={};for(const l of logs)if(l.kind==='comp'&&byId(l.emp))(g[l.date+'|'+(l.label||'기타')]??=[]).push(l);
+  $('events').innerHTML=Object.keys(g).sort().reverse().map(k=>{const a=g[k];return`<div class="ev"><div class="row b"><div><h3>${esc(a[0].label||'기타')} <span class="mut">${dot(a[0].date)} · ${a.length}명</span></h3></div><button class="del" data-delev="${esc(k)}">전체 삭제</button></div><div class="row">${a.map(l=>`<button class="chip" data-del="${esc(l.id)}" aria-label="${esc(byId(l.emp).name)} 대체휴가 삭제">${esc(byId(l.emp).name)} ${fmt(hrs(l,HD(byId(l.emp),cfg)),HD(byId(l.emp),cfg))} <span class="neg" aria-hidden="true">×</span></button>`).join('')}</div></div>`}).join('')||'<p class="mut">아직 등록한 대체휴가가 없어요. 행사를 고르고 참석한 사람을 눌러 등록해 주세요.</p>';
+  if(g&&Object.keys(g).length)$('events').insertAdjacentHTML('beforeend','<small>이름을 누르면 그 사람 것만 지워집니다.</small>')}
+function cnt(){const n=all('#v-comp .ppl input:checked').length;$('cSave').textContent=n?`${n}명에게 ${$('cH').value||0}시간씩 등록`:'등록';$('cSave').disabled=!n}
+const logRow=(l,nm)=>{const e=byId(l.emp),H=HD(e,cfg);return`<tr><td data-l="날짜">${dot(l.date)}</td>${nm?`<td data-l="성명">${esc(e.name)} ${tag(e)}</td>`:''}<td data-l="종류">${KN[l.kind]||''}</td><td data-l="일수·시간">${l.kind==='adj'&&hrs(l,H)>0?'+':''}${fmt(hrs(l,H),H)}</td><td data-l="메모">${esc([l.label,l.note].filter(Boolean).join(' · '))}</td>${nm?`<td data-l="입력한 사람">${esc(l.by||'')}</td>`:''}<td data-l="삭제"><button class="del" data-del="${esc(l.id)}">삭제</button></td></tr>`};
+const sorted=a=>[...a].sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
+function log(){const k=$('lk').value,q=$('lq').value.trim(),a=sorted(logs.filter(l=>byId(l.emp)&&(!k||l.kind===k)&&byId(l.emp).name.includes(q)));
+  $('logs').innerHTML=a.slice(0,300).map(l=>logRow(l,1)).join('')+(a.length>300?`<tr><td colspan="7" data-l="">최근 300건만 보여요. 이름이나 종류로 좁혀 주세요. (전체 ${a.length}건)</td></tr>`:'')||'<tr><td colspan="7" data-l="">기록이 없어요.</td></tr>'}
+function staff(){
+  $('emps').innerHTML=emps.filter(e=>e.status!=='퇴사'||e.hire).map(e=>`<tr><td data-l="연번">${esc(e.no)}</td><td data-l="성명"><b>${esc(e.name)}</b></td><td data-l="근무형태">${tag(e)}</td><td data-l="입사일">${e.hire?dot(e.hire):'<span class="neg">없음</span>'}</td><td data-l="퇴사일">${e.leave?dot(e.leave):''}</td><td data-l="수정"><button data-edit="${esc(e.id)}">수정</button></td></tr>`).join('');
+  const old={};all('#init input').forEach(x=>old[x.id]=x.value);
+  if(!$('init').contains(document.activeElement))$('init').innerHTML=active().map(e=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) 84px 24px 84px 36px;gap:6px;align-items:center"><span>${esc(e.name)}</span><input type="number" min="0" step="0.5" id="i-d-${esc(e.id)}" value="${esc(old['i-d-'+e.id])}" aria-label="${esc(e.name)} 일수">일<input type="number" min="0" step="0.5" id="i-h-${esc(e.id)}" value="${esc(old['i-h-'+e.id])}" aria-label="${esc(e.name)} 시간">시간</div>`).join('')}
+function setForm(){$('sDay').value=cfg.dayH;$('sNight').value=cfg.nightH;$('sMeet').value=cfg.meet;$('sDin').value=cfg.dinner;$('sFirst').value=cfg.first;
+  $('tbl').innerHTML=cfg.table.map((d,i)=>`<label class="f">${i?`${i}년${i===cfg.table.length-1?' 이상':''}`:'1년 미만'}<input type="number" min="0" max="60" id="t-${i}" value="${esc(d)}"></label>`).join('')}
+function personView(){
+  const e=byId(person);if(!e){$('dP').close();return}const c=C(e),p=c.cur;
+  $('pB').innerHTML=`<div class="row b"><h2 id="pT">${esc(e.name)} ${tag(e)}</h2><button data-add="${esc(e.id)}" class="go">휴가 입력</button></div><p class="mut">${dot(e.hire)} 입사 · 근속 ${span(c.m)} · 1일 ${c.H}시간 기준</p>
+  <div class="figs pv"><div>남은 연차<b class="${p.left<0?'neg':''}">${fmt(p.left,c.H)}</b><small>총 ${r2(p.left)}시간</small></div><div>남은 대체휴가<b class="${c.cleft<0?'neg':''}">${fmt(c.cleft,c.H)}</b><small>발생 ${r2(c.earned)} − 사용 ${r2(c.cused)}시간</small></div><div>다음 연차 발생<b>${next(e,c)[0]}</b><small>${next(e,c)[1]}</small></div></div>
+  <h3>연차기간별 내역</h3><table class="stack"><thead><tr><th>기간</th><th>발생</th><th>조정</th><th>사용</th><th>남음</th></tr></thead><tbody>${[...c.periods].reverse().map(x=>`<tr><td data-l="기간">${dot(x.start)} ~ ${dot(x.end)}</td><td data-l="발생">${x.days}일</td><td data-l="조정">${x.adj?fmt(x.adj,c.H):'-'}</td>${x!==p&&!x.used&&!x.adj?'<td data-l="사용">기록 없음</td><td data-l="남음">-</td>':`<td data-l="사용">${fmt(x.used,c.H)}</td><td data-l="남음">${fmt(x.left,c.H)}</td>`}</tr>`).join('')}</tbody></table>
+  <h3>기록</h3><table class="stack"><thead><tr><th>날짜</th><th>종류</th><th>일수·시간</th><th>메모</th><th></th></tr></thead><tbody>${sorted(of(e.id)).map(l=>logRow(l)).join('')||'<tr><td colspan="5" data-l="">아직 기록이 없어요.</td></tr>'}</tbody></table><div class="row" style="justify-content:end"><button data-close>닫기</button></div>`}
+function next(e,c){if(e.leave)return['-','퇴사일 등록됨'];if(c.pre)return[dot(e.hire),'입사 예정'];
+  if(!c.y&&c.m<11&&cfg.first!=='once')return[dot(addM(e.hire,c.m+1)),'1일'];return[dot(addM(e.hire,12*(c.y+1))),cfg.table[Math.min(c.y+1,cfg.table.length-1)]+'일']}
+function draw(){status();comp();log();staff();if($('dP').open)personView();if($('dF').open)pv()}
+
+function openForm(id){const L=active();$('fE').innerHTML=(byId(id)&&!L.includes(byId(id))?[byId(id),...L]:L).map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.shift)})</option>`).join('');
+  if(!$('fE').options.length)return toast('먼저 입사일을 넣어 주세요');if(id)$('fE').value=id;$('fk0').checked=true;$('fDate').value=now();$('fD').value=1;$('fH').value=0;$('fN').value='';quick();pv();$('dF').showModal()}
+function quick(){const k=radio('fk'),H=HD(byId($('fE').value),cfg);const a=k==='comp'?[['사례회의',0,cfg.meet],['전체회식',0,cfg.dinner]]:[['1일',1,0],['반차',0,H/2],['1시간',0,1],['2시간',0,2],['3시간',0,3]];
+  $('quick').innerHTML=k==='adj'?'<small>연차를 더하면 그대로, 빼려면 앞에 -를 붙여 주세요.</small>':a.map(([n,d,h])=>`<button type="button" data-q="${d},${h}" data-n="${k==='comp'?n:''}">${n}${k==='comp'?` ${h}시간`:''}</button>`).join('');$('fD').min=$('fH').min=k==='adj'?'':0}
+const draft=()=>({emp:$('fE').value,kind:radio('fk'),date:$('fDate').value,d:+$('fD').value||0,h:+$('fH').value||0,label:'',note:$('fN').value.trim()});
+function pv(){const l=draft(),e=byId(l.emp),p=$('fP');p.classList.remove('neg');if(!e||!l.date)return p.textContent='날짜를 골라 주세요.';
+  if(l.date<e.hire){p.classList.add('neg');return p.textContent=`입사일(${e.hire})보다 앞선 날짜예요.`}
+  const c=calc(e,[...of(e.id),l],cfg,now()),cp=l.kind==='comp'||l.kind==='cuse';
+  if(!cp&&l.date>c.cur.end)return p.textContent=`다음 연차기간(${addM(e.hire,12*(c.y+1))}부터)에서 계산되는 날짜예요. 지금 남은 연차에는 영향이 없어요.`;
+  const past=!cp&&c.periods.find(x=>l.date>=x.start&&l.date<=x.end),v=cp?c.cleft:past.left;
+  p.textContent=`저장하면 ${past&&past!==c.cur?`지난 기간(${past.start}~)의 `:''}남은 ${cp?'대체휴가':'연차'}: ${fmt(v,c.H)} (총 ${r2(v)}시간)${v<0?' · 남은 것보다 많아요':''}`;p.classList.toggle('neg',v<0)}
+$('fF').oninput=e=>{if(e.target.name==='fk'){if(radio('fk')!=='use'){$('fD').value=0;$('fH').value=radio('fk')==='comp'?cfg.meet:0}else{$('fD').value=1;$('fH').value=0}quick()}if(e.target.id==='fE')quick();pv()};
+$('quick').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const[d,h]=b.dataset.q.split(',');$('fD').value=d;$('fH').value=h;if(b.dataset.n)$('fN').value=b.dataset.n;pv()};
+$('fF').onsubmit=async e=>{e.preventDefault();const l=draft(),p=byId(l.emp);if(!p||l.date<p.hire)return pv();
+  if(!hrs(l,HD(p,cfg))||(l.kind!=='adj'&&(l.d<0||l.h<0))){$('fP').classList.add('neg');return $('fP').textContent='일수나 시간을 넣어 주세요.'}
+  if(l.kind==='comp'&&['사례회의','전체회식'].includes(l.note)){l.label=l.note;l.note=''}
+  l.id=newId();l.ts=Date.now();l.by=me;if(await run(()=>putLogs([l]))){$('dF').close();toast(`${p.name} · ${KN[l.kind]} ${fmt(hrs(l,HD(p,cfg)),HD(p,cfg))} 저장했어요`,()=>db.doc('leaveLogs/'+l.id).delete())}};
+
+const evH=()=>{const v=radio('ev');$('cH').value=v==='전체회식'?cfg.dinner:v==='사례회의'?cfg.meet:1;cnt()};
+$('evs').onchange=evH;$('v-comp').addEventListener('input',cnt);
+const pick=(s)=>{all('#v-comp .ppl input').forEach(x=>{if(!s)x.checked=false;else if((byId(x.value).shift==='야간')===(s==='야간'))x.checked=true});cnt()};
+$('pickN').onclick=()=>pick('야간');$('pickD').onclick=()=>pick('주간');$('pick0').onclick=()=>pick('');
+$('cSave').onclick=async()=>{const date=$('cDate').value,h=+$('cH').value,label=radio('ev'),note=$('cNote').value.trim();if(!date||!(h>0))return toast('날짜와 시간을 넣어 주세요');
+  const ids=all('#v-comp .ppl input:checked').map(x=>x.value);
+  const early=ids.filter(i=>byId(i).hire>date);if(early.length)return toast(`${early.map(i=>byId(i).name).join(', ')} 님은 이 날짜에 입사 전이에요`);
+  const dup=label==='기타'?[]:ids.filter(i=>logs.some(l=>l.emp===i&&l.kind==='comp'&&l.date===date&&l.label===label));
+  const a=ids.filter(i=>!dup.includes(i)).map(emp=>({id:newId(),emp,kind:'comp',date,d:0,h,label,note,ts:Date.now(),by:me}));
+  if(!a.length)return toast('고른 사람은 모두 이미 등록되어 있어요');$('cSave').disabled=true;
+  if(await run(()=>putLogs(a))){pick('');$('cNote').value='';toast(`${a.length}명에게 ${h}시간씩 등록했어요${dup.length?` (이미 등록된 ${dup.length}명 제외)`:''}`,async()=>{for(const l of a)await db.doc('leaveLogs/'+l.id).delete()})}else cnt()};
+
+function openEmp(id){editing=id;const e=emps.find(x=>x.id===id);if(!e)return;$('eT').textContent=`${e.name} 입사일·퇴사일`;$('eH').value=e.hire;$('eL').value=e.leave;$('eErr').textContent='';$('dE').showModal()}
+const saveInfo=(id,hire,leave)=>db.doc('leaveInfo/'+id).set({hire,leave,upd:Date.now(),by:me});
+$('eF').onsubmit=async e=>{e.preventDefault();const h=$('eH').value,l=$('eL').value;if(l&&l<h)return $('eErr').textContent='퇴사일이 입사일보다 앞서요.';
+  if(await run(()=>saveInfo(editing,h,l))){$('dE').close();toast('저장했어요')}};
+// 엑셀(성명·입사일·퇴사일 칸)에서 가져오기. 파일은 이 PC 안에서만 읽고, 이름이 같은 직원에게만 넣는다
+$('imp').onclick=()=>$('impF').click();
+$('impF').onchange=async()=>{const f=$('impF').files[0];$('impF').value='';if(!f)return;const out=$('impR');out.hidden=false;out.textContent='읽는 중이에요…';
+  try{await lib();const w=XLSX.read(await f.arrayBuffer(),{type:'array'});let rows=null,H=null;
+    for(const n of w.SheetNames){const a=XLSX.utils.sheet_to_json(w.Sheets[n],{header:1,raw:true,defval:''});const i=a.findIndex(r=>r.some(c=>/^(성명|이름)$/.test(String(c).trim()))&&r.some(c=>String(c).trim()==='입사일'));if(i>=0){H=a[i].map(c=>String(c).trim());rows=a.slice(i+1);break}}
+    if(!rows)return out.textContent='‘성명’과 ‘입사일’ 칸이 있는 표를 찾지 못했어요.';
+    const col=n=>H.findIndex(h=>n.includes(h)),cN=col(['성명','이름']),cH=col(['입사일']),cL=col(['퇴사일']),cS=col(['근무형태']);
+    const day=v=>{if(typeof v==='number'&&v>20000){const d=XLSX.SSF.parse_date_code(v);return iso(d.y,d.m,d.d)}const m=String(v).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);return m?iso(+m[1],+m[2],+m[3]):''};
+    const add=[],same=[],miss=[],dup=[],bad=[],sh=[];
+    for(const r of rows){const n=String(r[cN]??'').trim();if(!n)continue;const h=day(r[cH]),l=cL>=0?day(r[cL]):'';const c=emps.filter(e=>e.name===n&&e.status!=='퇴사');const m=c.length?c:emps.filter(e=>e.name===n);
+      if(!h){bad.push(n);continue}if(!m.length){miss.push(n);continue}if(m.length>1){dup.push(n);continue}const e=m[0];
+      const s=cS>=0?String(r[cS]).trim():'';if(s&&s!==e.shift)sh.push(`${n}(엑셀 ${s} / 앱 ${e.shift||'없음'})`);
+      if(e.hire===h&&e.leave===(l||e.leave))same.push(n);else add.push([e.id,h,l||e.leave,n])}
+    if(add.length&&!await run(async()=>{for(const x of add)await saveInfo(x[0],x[1],x[2])})){out.hidden=true;return}
+    out.textContent=[`입사일을 넣은 직원 ${add.length}명${add.length?': '+add.map(x=>x[3]).join(', '):''}`,same.length&&`이미 같은 날짜 ${same.length}명`,miss.length&&`출퇴근 명단에 없는 이름: ${miss.join(', ')}`,dup.length&&`같은 이름이 둘 이상이라 넣지 않음: ${dup.join(', ')}`,bad.length&&`입사일을 읽지 못함: ${bad.join(', ')}`,sh.length&&`근무형태가 다름 (‘직원’ 메뉴에서 확인해 주세요): ${sh.join(', ')}`].filter(Boolean).join('\n')
+  }catch(e){out.textContent='파일을 읽지 못했어요. 엑셀 파일인지 확인해 주세요.'}};
+$('iSave').onclick=async()=>{const a=active().map(e=>({id:newId(),emp:e.id,kind:'use',date:now(),d:+$('i-d-'+e.id)?.value||0,h:+$('i-h-'+e.id)?.value||0,label:'기존 사용분',note:'',ts:Date.now(),by:me})).filter(l=>l.d>0||l.h>0);
+  if(!a.length)return toast('넣은 값이 없어요');if(a.some(l=>l.d<0||l.h<0))return toast('0보다 큰 값을 넣어 주세요');
+  if(await run(()=>putLogs(a))){all('#init input').forEach(x=>x.value='');toast(`${a.length}명의 기존 사용분을 저장했어요`,async()=>{for(const l of a)await db.doc('leaveLogs/'+l.id).delete()})}};
+$('sSave').onclick=async()=>{const n={dayH:+$('sDay').value,nightH:+$('sNight').value,meet:+$('sMeet').value,dinner:+$('sDin').value,first:$('sFirst').value,table:cfg.table.map((_,i)=>+$('t-'+i).value)};
+  if(!(n.dayH>0&&n.nightH>0&&n.meet>0&&n.dinner>0)||n.table.some(x=>!(x>=0)))return toast('0보다 큰 숫자로 넣어 주세요');const o=cfg;if(await run(()=>db.doc('leaveCfg/main').set(n)))toast('계산 기준을 저장했어요',()=>db.doc('leaveCfg/main').set(o))};
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if('close'in d)b.closest('dialog').close();else if(d.p){person=d.p;personView();$('dP').showModal()}else if(d.add)openForm(d.add);else if(d.edit)openEmp(d.edit);
+  else if(d.del){const l=logs.find(l=>l.id===d.del);if(l)delLogs([l])}else if(d.delev)delLogs(logs.filter(l=>l.kind==='comp'&&byId(l.emp)&&l.date+'|'+(l.label||'기타')===d.delev))});
+$('add').onclick=()=>openForm();
+all('#v-status input').forEach(x=>x.addEventListener('input',status));$('lk').oninput=$('lq').oninput=log;
+function route(){const h=['status','comp','log','staff'].find(x=>'#'+x===location.hash)||'status';all('#body>section').forEach(s=>s.hidden=s.id!=='v-'+h);all('nav a').forEach(a=>a.getAttribute('href')==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
+addEventListener('hashchange',route);route();
+function tick(){const t=now();if($('today').dataset.d!==t){$('today').dataset.d=t;$('today').textContent=t.replaceAll('-','.')+' 기준';draw()}}
+$('cDate').value=now();setForm();evH();tick();setInterval(tick,60000);
+
+const lib=()=>window.XLSX?Promise.resolve():new Promise((y,n)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js';s.onload=y;s.onerror=n;document.head.append(s)});
+$('xls').onclick=async()=>{try{await lib();
+  const A=[['사번','성명','근무형태','입사일','퇴사일','근속','연차기간 시작','연차기간 끝','1일 시간','발생(일)','조정(시간)','사용(시간)','남은 연차','남은 연차(총 시간)','대체휴가 발생(시간)','대체휴가 사용(시간)','남은 대체휴가','남은 대체휴가(총 시간)'],...emps.filter(e=>e.hire).map(e=>{const c=C(e),p=c.cur;return[e.no,e.name,e.shift,e.hire,e.leave||'',span(c.m),p.start,p.end,c.H,p.days,r2(p.adj),r2(p.used),fmt(p.left,c.H),r2(p.left),r2(c.earned),r2(c.cused),fmt(c.cleft,c.H),r2(c.cleft)]})];
+  const B=[['날짜','성명','근무형태','종류','구분','일수','시간','총 시간','메모','입력한 사람'],...sorted(logs.filter(l=>byId(l.emp))).map(l=>{const e=byId(l.emp);return[l.date,e.name,e.shift,KN[l.kind],l.label||'',l.d||0,l.h||0,r2(hrs(l,HD(e,cfg))),l.note||'',l.by||'']})];
+  const w=XLSX.utils.book_new();for(const[n,a]of[['현황',A],['기록',B]]){const s=XLSX.utils.aoa_to_sheet(a);s['!cols']=a[0].map(h=>({wch:Math.max(11,h.length*2)}));XLSX.utils.book_append_sheet(w,s,n)}
+  XLSX.writeFile(w,`KRF_연차현황_${now()}.xlsx`)}catch(e){toast('엑셀로 저장하지 못했어요. 인터넷 연결을 확인해 주세요')}};
+
+// ── 출퇴근 관리 화면(pc.html)의 DB 연결을 그대로 씀. 관리자가 아니면 DB 규칙이 읽기·쓰기를 모두 막음 ──
+let me='';
+{
+  const m=$('msg'),P=window.parent,K=P!==window&&P.KRFDB,off=[];
+  const bad=t=>{clearTimeout(slow);ready={};db=null;m.hidden=false;m.textContent=t;$('body').hidden=true};
+  const slow=setTimeout(()=>m.textContent='자료에 아직 닿지 못했어요. 인터넷 연결을 확인해 주세요. 연결되면 저절로 나타납니다.',10000);
+  const w=K&&K.ready()?K.who():null;
+  if(!K)bad('관리자 화면(pc.html)의 ‘연차관리’ 메뉴에서 열어 주세요.');
+  else if(!w)bad('자료에 연결하지 못했어요. 위쪽 새로 고침을 눌러 다시 열어 주세요.');
+  else if(!(w.dv&&w.dv.super)&&!(w.staff&&w.staff.admin&&w.staff.status!=='퇴사'))bad('관리자만 볼 수 있어요.');
+  else{
+    me=(w.dv.super?w.dv.name||(w.bind&&w.bind.name):w.staff.name)||'관리자';
+    const F=P.firebase.firestore(),opt={includeMetadataChanges:true},J=x=>P.JSON.parse(JSON.stringify(x));   // 창이 달라 객체를 바깥 창 것으로 바꿔 넘김
+    db={doc:p=>({set:d=>F.doc(p).set(J(d)),delete:()=>F.doc(p).delete()})};
+    const deny=e=>bad(e&&e.code==='permission-denied'?'관리자만 볼 수 있어요. 관리자인데 이 글이 보이면 DB 보안 규칙을 확인해 주세요.':'자료를 불러오지 못했어요. 잠시 후 새로 고침을 눌러 주세요.');
+    const ok=s=>/^\d{4}-\d\d-\d\d$/.test(s||'');
+    const got=(k,s)=>{if(!s.metadata.fromCache)ready[k]=1;ready.emps=ready.staff&&ready.info;
+      emps=staff0.map(e=>({id:e.id,no:e.no,name:String(e.name||''),shift:e.shift||'',status:e.status||'재직',hire:ok(info[e.id]?.hire)?info[e.id].hire:'',leave:ok(info[e.id]?.leave)?info[e.id].leave:''}));
+      if(ready.emps&&ready.logs&&ready.cfg){clearTimeout(slow);m.hidden=true}draw()};
+    const all2=s=>s.docs.map(d=>({...d.data(),id:d.id}));
+    off.push(F.collection('staff').onSnapshot(opt,s=>{staff0=all2(s).filter(e=>!e.del).sort((a,b)=>(+a.order||999)-(+b.order||999));got('staff',s)},deny),
+      F.collection('leaveInfo').onSnapshot(opt,s=>{info=Object.fromEntries(all2(s).map(x=>[x.id,x]));got('info',s)},deny),
+      F.collection('leaveLogs').onSnapshot(opt,s=>{logs=all2(s).filter(l=>ok(l.date)&&KN[l.kind]);got('logs',s)},deny),
+      F.doc('leaveCfg/main').onSnapshot(opt,s=>{const c={...DEF,...(s.data()||{})};if(JSON.stringify(c)!==JSON.stringify(cfg)||!ready.cfg){cfg=c;setForm();evH()}got('cfg',s)},deny));
+    addEventListener('pagehide',()=>off.forEach(f=>f()));
+  }
+}
+}</script>
+</body></html>

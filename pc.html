@@ -206,6 +206,7 @@
     <div class="grp">관리</div>
     <button class="nav" data-view="staff"><span data-ic="users"></span>직원</button>
     <button class="nav" data-view="place"><span data-ic="pin"></span>장소</button>
+    <button class="nav" data-view="leave"><span data-ic="calendar"></span>연차관리</button>
     <div class="grp">기록</div>
     <button class="nav" data-view="miss"><span data-ic="alert"></span>빠진 기록<span class="n hidden" id="missN"></span></button>
     <button class="nav" data-view="list"><span data-ic="list"></span>전체 기록</button>
@@ -873,7 +874,7 @@
     return Math.max(end, dayStart + (24 + NIGHT_UNTIL_H) * 3600 * 1000);
   }
   const API_URL = 'https://script.google.com/macros/s/AKfycbz2JDvgmLBp1pYNwQiugaEPmIAR8C9f4fESfAICl5dmrbfS3RxNDce04pqRSEsf8q09/exec';
-  const VER = '2026-12-02 05:40';
+  const VER = '2026-12-25 05:30';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
@@ -963,7 +964,7 @@
     return out;
   }
 
-  const TITLE = { today: '오늘 현황', grid: '월간 표', list: '전체 기록', miss: '빠진 기록', log: '수정 이력', staff: '직원', place: '장소', sheet: '근태기록표', card: '출퇴근카드', conv: '사업실적 변환 (통합돌봄 기록지 → 월별 달력)' };
+  const TITLE = { today: '오늘 현황', grid: '월간 표', list: '전체 기록', miss: '빠진 기록', log: '수정 이력', staff: '직원', place: '장소', sheet: '근태기록표', card: '출퇴근카드', conv: '사업실적 변환 (통합돌봄 기록지 → 월별 달력)', leave: '연차관리' };
   const MONTHLY = { grid: 1, list: 1, miss: 1, log: 1, sheet: 1, card: 1 }, HAS_CSV = { grid: 1, list: 1, miss: 1, log: 1, staff: 1, place: 1, sheet: 1 };
   let ym = ymStr(new Date()), view = TITLE[store.get('pcView')] ? store.get('pcView') : 'grid', D = null, loadSeq = 0, idSeq = 0;
   const needD = () => view === 'grid' || view === 'list' || view === 'miss' || view === 'card';
@@ -1740,11 +1741,18 @@
     if ($('view').querySelector('iframe.conv')) return;          // 보던 내용 유지
     $('view').innerHTML = '<iframe class="conv" src="conv.html?t=' + Date.now() + '" style="display:block;width:100%;height:calc(100vh - 76px);border:0;background:#f4f5f7"></iframe>';
   }
+  // 연차관리: 입사일 기준 연차 + 대체휴가 (leave.html이 이 화면의 DB 연결을 같이 씀, 관리자만)
+  function renderLeave() {
+    $('filters').innerHTML = ''; $('stat').textContent = '';
+    if ($('view').querySelector('iframe.leave')) return;
+    $('view').innerHTML = '<iframe class="leave" title="연차관리" src="leave.html?t=' + Date.now() + '" style="display:block;width:100%;height:calc(100vh - 76px);border:0;background:#fff"></iframe>';
+  }
   function render() {
     setYm();
     if (view !== 'grid' && view !== 'card') $('drawer').classList.add('hidden');
     if (view === 'card') { if (D) { renderCard(); renderDrawer(); } return; }
     if (view === 'conv') return renderConv();
+    if (view === 'leave') return renderLeave();
     if (view === 'today') return renderToday();
     if (view === 'log') return renderLog();
     if (view === 'staff') return renderStaff();
@@ -1822,6 +1830,7 @@
         delete cache[ym]; delete LC[ym]; Object.keys(SH).forEach((k) => { if (k.indexOf(ym + '|') === 0) delete SH[k]; }); load();
         if (view === 'today' || view === 'staff') { T = null; render(); }
         if (view === 'place') { PL = null; render(); }
+        if (view === 'leave') { $('view').innerHTML = ''; render(); }
         loadFor(view);
         return;
       }
