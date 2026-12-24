@@ -56,7 +56,7 @@ table{width:100%;border-collapse:collapse}th{font-size:14px;text-align:left;colo
 <dialog id="dF" aria-labelledby="fT"><form id="fF"><h2 id="fT">휴가 입력</h2><label class="f">직원<select id="fE"></select></label>
 <fieldset class="seg" aria-label="종류"><label><input type="radio" name="fk" id="fk0" value="use"><span>연차 사용</span></label><label><input type="radio" name="fk" id="fk1" value="cuse"><span>대체휴가 사용</span></label><label><input type="radio" name="fk" id="fk2" value="comp"><span>대체휴가 발생</span></label><label><input type="radio" name="fk" id="fk3" value="adj"><span>연차 조정</span></label></fieldset>
 <div class="row" id="quick"></div><div class="figs"><label class="f">날짜<input type="date" id="fDate" required></label><label class="f">일수<input type="number" id="fD" step="1"></label><label class="f">시간<input type="number" id="fH" step="0.5"></label></div>
-<label class="f">메모 (선택)<input id="fN" maxlength="60"></label><p class="pv" id="fP" aria-live="polite"></p><div class="row" style="justify-content:end"><button type="button" data-close>닫기</button><button class="go">저장</button></div></form></dialog>
+<label class="row" id="fWkL" hidden><input type="checkbox" id="fWk" style="min-height:20px;width:20px">토·일 빼고 이어서 쉬기</label><label class="f">메모 (선택)<input id="fN" maxlength="60"></label><p class="pv" id="fP" aria-live="polite"></p><div class="row" style="justify-content:end"><button type="button" data-close>닫기</button><button class="go">저장</button></div></form></dialog>
 <dialog id="dP" aria-labelledby="pT"><div id="pB"></div></dialog>
 <dialog id="dE" aria-labelledby="eT"><form id="eF"><h2 id="eT">직원</h2><div class="g2"><label class="f">입사일<input type="date" id="eH" required></label><label class="f">퇴사일 (있으면)<input type="date" id="eL"></label></div><p class="neg" id="eErr"></p><div class="row" style="justify-content:end"><button type="button" data-close>닫기</button><button class="go">저장</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button>되돌리기</button></div>
@@ -146,22 +146,32 @@ function next(e,c){if(e.leave)return['-','퇴사일 등록됨'];if(c.pre)return[
 function draw(){status();comp();log();staff();if($('dP').open)personView();if($('dF').open)pv()}
 
 function openForm(id){const L=active();$('fE').innerHTML=(byId(id)&&!L.includes(byId(id))?[byId(id),...L]:L).map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.shift)})</option>`).join('');
-  if(!$('fE').options.length)return toast('먼저 입사일을 넣어 주세요');if(id)$('fE').value=id;$('fk0').checked=true;$('fDate').value=now();$('fD').value=1;$('fH').value=0;$('fN').value='';quick();pv();$('dF').showModal()}
+  if(!$('fE').options.length)return toast('먼저 입사일을 넣어 주세요');if(id)$('fE').value=id;$('fk0').checked=true;$('fDate').value=now();$('fD').value=1;$('fH').value=0;$('fN').value='';$('fWk').checked=byId($('fE').value).shift!=='야간';quick();pv();$('dF').showModal()}
 function quick(){const k=radio('fk'),H=HD(byId($('fE').value),cfg);const a=k==='comp'?[['사례회의',0,cfg.meet],['전체회식',0,cfg.dinner]]:[['1일',1,0],['반차',0,H/2],['1시간',0,1],['2시간',0,2],['3시간',0,3]];
   $('quick').innerHTML=k==='adj'?'<small>연차를 더하면 그대로, 빼려면 앞에 -를 붙여 주세요.</small>':a.map(([n,d,h])=>`<button type="button" data-q="${d},${h}" data-n="${k==='comp'?n:''}">${n}${k==='comp'?` ${h}시간`:''}</button>`).join('');$('fD').min=$('fH').min=k==='adj'?'':0}
 const draft=()=>({emp:$('fE').value,kind:radio('fk'),date:$('fDate').value,d:+$('fD').value||0,h:+$('fH').value||0,label:'',note:$('fN').value.trim()});
-function pv(){const l=draft(),e=byId(l.emp),p=$('fP');p.classList.remove('neg');if(!e||!l.date)return p.textContent='날짜를 골라 주세요.';
+// 이틀 이상이면 쉬는 날짜마다 하루씩 나눠 저장 (출퇴근카드에 날짜별로 표시됨). 남는 시간은 그다음 날에
+const multi=l=>(l.kind==='use'||l.kind==='cuse')&&l.date&&l.d>0&&l.d+(l.h>0?1:0)>1;
+function split(l){if(!multi(l))return[l];const o=[];let t=Date.UTC(...l.date.split('-').map((x,i)=>i===1?x-1:+x));
+  const next=()=>{for(;;){const d=new Date(t);t+=864e5;if($('fWk').checked&&(d.getUTCDay()===0||d.getUTCDay()===6))continue;return iso(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate())}};
+  for(let i=0;i<Math.min(l.d,60);i++)o.push({...l,date:next(),d:1,h:0});if(l.h>0)o.push({...l,date:next(),d:0,h:l.h});return o}
+const wday=s=>{const[y,m,d]=s.split('-').map(Number);return`${m}/${d}(${'일월화수목금토'[new Date(Date.UTC(y,m-1,d)).getUTCDay()]})`};
+function pv(){const l=draft();$('fWkL').hidden=!multi(l);pv1(l);if(multi(l)&&byId(l.emp)&&l.date>=byId(l.emp).hire)$('fP').append(document.createElement('br'),'쉬는 날: '+split(l).map(x=>wday(x.date)+(x.d?'':` ${x.h}시간`)).join(', '))}
+function pv1(l){const e=byId(l.emp),p=$('fP');p.classList.remove('neg');if(!e||!l.date)return p.textContent='날짜를 골라 주세요.';
   if(l.date<e.hire){p.classList.add('neg');return p.textContent=`입사일(${e.hire})보다 앞선 날짜예요.`}
-  const c=calc(e,[...of(e.id),l],cfg,now()),cp=l.kind==='comp'||l.kind==='cuse';
+  const c=calc(e,[...of(e.id),...split(l)],cfg,now()),cp=l.kind==='comp'||l.kind==='cuse';
   if(!cp&&l.date>c.cur.end)return p.textContent=`다음 연차기간(${addM(e.hire,12*(c.y+1))}부터)에서 계산되는 날짜예요. 지금 남은 연차에는 영향이 없어요.`;
   const past=!cp&&c.periods.find(x=>l.date>=x.start&&l.date<=x.end),v=cp?c.cleft:past.left;
   p.textContent=`저장하면 ${past&&past!==c.cur?`지난 기간(${past.start}~)의 `:''}남은 ${cp?'대체휴가':'연차'}: ${fmt(v,c.H)} (총 ${r2(v)}시간)${v<0?' · 남은 것보다 많아요':''}`;p.classList.toggle('neg',v<0)}
-$('fF').oninput=e=>{if(e.target.name==='fk'){if(radio('fk')!=='use'){$('fD').value=0;$('fH').value=radio('fk')==='comp'?cfg.meet:0}else{$('fD').value=1;$('fH').value=0}quick()}if(e.target.id==='fE')quick();pv()};
+$('fF').oninput=e=>{if(e.target.name==='fk'){if(radio('fk')!=='use'){$('fD').value=0;$('fH').value=radio('fk')==='comp'?cfg.meet:0}else{$('fD').value=1;$('fH').value=0}quick()}if(e.target.id==='fE'){quick();$('fWk').checked=byId($('fE').value).shift!=='야간'}pv()};
 $('quick').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const[d,h]=b.dataset.q.split(',');$('fD').value=d;$('fH').value=h;if(b.dataset.n)$('fN').value=b.dataset.n;pv()};
 $('fF').onsubmit=async e=>{e.preventDefault();const l=draft(),p=byId(l.emp);if(!p||l.date<p.hire)return pv();
   if(!hrs(l,HD(p,cfg))||(l.kind!=='adj'&&(l.d<0||l.h<0))){$('fP').classList.add('neg');return $('fP').textContent='일수나 시간을 넣어 주세요.'}
   if(l.kind==='comp'&&['사례회의','전체회식'].includes(l.note)){l.label=l.note;l.note=''}
-  l.id=newId();l.ts=Date.now();l.by=me;if(await run(()=>putLogs([l]))){$('dF').close();toast(`${p.name} · ${KN[l.kind]} ${fmt(hrs(l,HD(p,cfg)),HD(p,cfg))} 저장했어요`,()=>db.doc('leaveLogs/'+l.id).delete())}};
+  if(l.d%1&&multi(l)){$('fP').classList.add('neg');return $('fP').textContent='일수는 1, 2, 3처럼 넣고 나머지는 시간 칸에 넣어 주세요.'}
+  if(l.d>60)return toast('한 번에 60일까지 넣을 수 있어요');
+  const a=split(l).map(x=>({...x,id:newId(),ts:Date.now(),by:me}));
+  if(await run(()=>putLogs(a))){$('dF').close();toast(`${p.name} · ${KN[l.kind]} ${fmt(hrs(l,HD(p,cfg)),HD(p,cfg))} 저장했어요`,async()=>{for(const x of a)await db.doc('leaveLogs/'+x.id).delete()})}};
 
 const evH=()=>{const v=radio('ev');$('cH').value=v==='전체회식'?cfg.dinner:v==='사례회의'?cfg.meet:1;cnt()};
 $('evs').onchange=evH;$('v-comp').addEventListener('input',cnt);
