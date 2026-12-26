@@ -787,13 +787,14 @@ async function showPw(P){const T=`<table class="l"><thead><tr><th>이름</th><th
 const mkPw=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),q=>'abcdefghjkmnpqrstuvwxyz'[q%23]).join('')+(100+crypto.getRandomValues(new Uint16Array(1))[0]%900);
 /* 출퇴근 직원 표에서 돌봄일지를 쓸 사람을 고른다. 직원 표는 읽기만 한다. */
 async function attPick(){let R;try{R=await attStaff()}catch(e){return toast(e.code==='net'?e.message:'출퇴근 직원 표를 읽지 못했습니다.')}
- const by=no=>S.meta.users.find(u=>String(u.no||'')===no&&u.role!=='recovery'),act=R.filter(e=>e.status!=='퇴사'),me=S.user.no||'';
+ /* 번호가 없는 사람(슈퍼관리자 PC에서 처음 설정한 관리자)은 이름으로 맞춰 같은 사람으로 본다 */
+ const by0=no=>S.meta.users.find(u=>String(u.no||'')===no&&u.role!=='recovery'),by=no=>by0(no)||(e0=>e0&&S.meta.users.find(u=>!u.no&&u.role!=='recovery'&&nrm(u.name)===nrm(e0.name)))(R.find(e=>e.no===no)),act=R.filter(e=>e.status!=='퇴사'),me=(R.find(e=>by(e.no)?.id===S.user.id)||{}).no||'';
  const{v,d}=await ask(`<h2>출퇴근 직원에서 불러오기</h2><p>돌봄일지를 쓸 분만 표시하세요. 이름, 관리자 여부, 퇴사는 출퇴근 관리에서 정한 그대로 따릅니다.</p><div class="scroll" style="max-height:55vh"><table class="l"><thead><tr><th>사용</th><th>이름</th><th>부서</th><th>근무</th></tr></thead><tbody>${act.map(e=>{const x=by(e.no),on=x?!x.off:e.admin===true;return`<tr><td class="c"><input type="checkbox" name="c_${esc(e.no)}" style="min-height:0" aria-label="${esc(e.name)} 사용" ${on?'checked':''} ${e.no===me?'disabled':''}></td><td><b>${esc(e.name)}</b> ${e.admin===true?'<span class="tag">관리자</span>':''}${x?'':' <span class="tag">새로</span>'}</td><td>${esc(e.dept||'')}</td><td>${sel('s_'+e.no,[['day','주간 (낮활동)'],['night','야간 (주거)']],x?x.shift:e.shift==='야간'?'night':'day')}</td></tr>`}).join('')}</tbody></table></div>`,[['취소',0],['이대로 정하기',1,'p']]);
  if(!v)return;toast('정하는 중입니다.');const h=cid(homes()[0]),P=[],W=[],del=no=>W.push({delete:`${FS()}/${PA}/${no}`});
  for(const e of R){const x=by(e.no),on=e.status!=='퇴사'&&(e.no===me||d['c_'+e.no]===true),role=e.admin===true?'admin':'staff',shift=d['s_'+e.no]||x?.shift||'day';
   if(!on){if(x&&!x.off){x.off=true;x.u=Date.now()}del(e.no);continue}
   W.push(wr(PA+'/'+e.no,{on:true}));
-  if(x){if(x.off||x.name!==e.name||x.role!==role||x.shift!==shift)Object.assign(x,{off:false,name:e.name,role,shift,home:role==='admin'?'':x.home||h,u:Date.now()});continue}
+  if(x){if(!x.no){x.no=e.no;x.u=Date.now()}const nm=opn()?x.name:e.name;if(x.off||x.name!==nm||x.role!==role||x.shift!==shift)Object.assign(x,{off:false,name:nm,role,shift,home:role==='admin'?'':x.home||h,u:Date.now()});continue}
   const pw=mkPw();await addUser({name:e.name,role,shift,home:role==='admin'?'':h,main:[],must:true,no:e.no},pw,S.demo?1000:undefined);P.push([e.name,role==='admin'?'관리자':SP[shift],pw])}
  for(const x of S.meta.users)if(x.no&&!x.off&&!R.some(e=>e.no===String(x.no))){x.off=true;x.u=Date.now();del(x.no)}
  if(!OPEN)try{for(let i=0;i<W.length;i+=200)await commit(W.slice(i,i+200))}catch(e){toast('돌봄일지 사용 표시를 올리지 못했습니다. 다시 눌러 주세요. '+e.message)}
