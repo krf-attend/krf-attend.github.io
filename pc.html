@@ -774,18 +774,19 @@
       type: d.type, place: d.place || '', how: d.how || '', nogps: d.lat == null && !/관리자 추가/.test(d.how || ''), fix: !!d.fix, cls: d.cls || '' }));
     const staff = (await allStaff()).map((e) => ({ no: String(e.no), name: e.name, dept: e.dept, shift: e.shift || '', status: e.status }));
     // 연차관리에서 넣은 그 달 연차·대체휴가 사용 (출퇴근카드에 표시). 못 받아도 출퇴근 기록은 그대로 보여 줌
-    let leaves = [], subs = [], leaveErr = false, leaveH = { d: 8, n: 8 };
+    let leaves = [], subs = [], comps = [], leaveErr = false, leaveH = { d: 8, n: 8 };
     try {
       const got = await Promise.all([db.collection('leaveLogs').where('date', '>=', p.month + '-01').where('date', '<=', p.month + '-31').get(), getDoc('leaveCfg/main')]);
       const lvAll = docs(got[0]);
       // 연차관리 달력에서 정한 대체근무자 → 그 사람 출퇴근카드에 '대체근무' 표시
       subs = lvAll.filter((l) => (l.kind === 'use' || l.kind === 'cuse') && l.label !== '기존 사용분' && l.sub && l.sub !== 'none')
         .map((l) => ({ no: String(l.sub), wd: l.date, forNo: String(l.emp), memo: l.subNote || '' }));
+      comps = lvAll.filter((l) => l.kind === 'comp').map((l) => ({ no: String(l.emp), wd: l.date, h: Number(l.h) || 0, src: l.src ? String(l.src) : '', label: l.label || '' }));
       leaves = lvAll.filter((l) => (l.kind === 'use' || l.kind === 'cuse') && l.label !== '기존 사용분')   // 프로그램 쓰기 전 사용분은 쉰 날짜가 아님
         .map((l) => ({ no: String(l.emp), wd: l.date, kind: l.kind === 'use' ? '연차' : '대체휴가', d: Number(l.d) || 0, h: Number(l.h) || 0 }));
       if (got[1]) leaveH = { d: Number(got[1].dayH) || 8, n: Number(got[1].nightH) || 8 };
     } catch (e) { leaveErr = true; console.warn('[DB] 연차 기록을 받지 못함', e); }
-    return { ok: true, month: p.month, recs: recs, staff: staff, places: await placeChoices(), me: myName(), leaves: leaves, subs: subs, leaveErr: leaveErr, leaveH: leaveH };
+    return { ok: true, month: p.month, recs: recs, staff: staff, places: await placeChoices(), me: myName(), leaves: leaves, subs: subs, comps: comps, leaveErr: leaveErr, leaveH: leaveH };
   };
 
   /** PC: 그 달(근무일 기준) 수정 이력. 지운 기록 중 아직 되살리지 않은 것은 can=true (log에 기록 번호) */
@@ -888,7 +889,7 @@
     return Math.max(end, dayStart + (24 + NIGHT_UNTIL_H) * 3600 * 1000);
   }
   const API_URL = 'https://script.google.com/macros/s/AKfycbz2JDvgmLBp1pYNwQiugaEPmIAR8C9f4fESfAICl5dmrbfS3RxNDce04pqRSEsf8q09/exec';
-  const VER = '2026-12-26 20:05';
+  const VER = '2026-12-26 20:45';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
@@ -1205,7 +1206,7 @@
           cell += outsHere.length ? '<div class="out">' + tm(outsHere[outsHere.length - 1]) + '</div>' : (c.needOut ? '<div><span class="miss">퇴근?</span></div>' : '');
           if (items.length > 2) cell += '<div class="more">' + items.length + '건</div>';
         }
-        h += '<td class="c' + (wd === 0 || wd === 6 ? ' we' : '') + (dk && dk.no === s.no && dk.wd === date ? ' sel' : '') + '" data-no="' + esc(s.no) + '" data-wd="' + (!items.length && carried.length && prev ? prev : date) + '">' + cell + '</td>';   // 전날 근무의 퇴근만 있는 칸은 누르면 그 근무일을 엶
+        h += '<td class="c' + (wd === 0 || wd === 6 ? ' we' : '') + (dk && dk.no === s.no && dk.wd === date ? ' sel' : '') + '" data-no="' + esc(s.no) + '" data-wd="' + date + '">' + cell + '</td>';   // 누르면 그 날짜를 엶 (전날 근무의 아침 퇴근은 옆 칸에서 [전날 열기]로)
       }
       h += '<td class="tot">' + days + '일<small>' + hm(tot) + '</small></td></tr>';
     });
@@ -1237,12 +1238,18 @@
       const pc = ((prevBy()[dk.no] || {})[pl] || []).filter((r) => r.type === '퇴근' && r.day === dk.wd);
       if (pc.length) h += '<div class="sub2" style="margin:8px 0">' + pc.map((r) => esc(r.time)).join(', ') + ' 퇴근은 ' + pm + '월 ' + pl.slice(8) + '일 야간 근무의 퇴근이에요. 고치려면 위쪽 ◀(이전 달)를 눌러 ' + pm + '월로 가서 ' + Number(pl.slice(8)) + '일을 눌러 주세요.</div>';
     }
+    {   // 전날 야간 근무의 이날 아침 퇴근: 그 근무일 기록이라 여기서는 안내하고 [전날 열기]
+      const pd = kkPrevDate(dk.wd), cr = D.recs.filter((r) => r.no === dk.no && r.wd === pd && r.type === '퇴근' && r.day === dk.wd);
+      if (cr.length) h += '<div class="sub2" style="margin:8px 0;padding:8px 10px;background:#f7f8fa;border-radius:8px">' + cr.map((r) => esc(r.time)).join(', ') + ' 퇴근은 ' + md(pd) + ' 야간 근무의 퇴근이에요. ' +
+        '<button class="btn sm" data-act="drawerGo" data-wd="' + pd + '">' + md(pd) + ' 열기</button><br>이 날짜에 따로 근무한 기록(회의·교육 등)은 아래 ‘기록 넣기’로 넣으면 돼요.</div>';
+    }
     const lvD = stf ? leaveOf(dk.no, dk.wd, leaveDayH(stf.shift)) : [];
     if (lvD.length) h += '<div class="sub2" style="margin:8px 0"><b style="color:#1b64da">' + lvD.map((x) => x.kind + ' ' + leaveText(x.h, leaveDayH(stf.shift))).join(' · ') + '</b> 사용한 날이에요. 고치려면 ‘연차관리’에서 바꿔 주세요.</div>';
     if (!items.length) h += '<div class="sub2" style="margin:8px 0">이 날 기록이 없어요</div>';
     else h += '<table><tbody>' + items.map((r) => '<tr class="ed keep' + (r.pend ? ' pend' : '') + '" data-id="' + r.id + '">' + edCells(r) + clsSel(r) +
       '<td><button class="btn sm no" data-act="del" title="이 기록 지우기">' + ic('trash', 15) + '지우기</button></td></tr>').join('') + '</tbody></table>' +
       (insD.length ? '<div class="sub2" style="margin:6px 0 0;font-size:12px">출근 줄의 \'자동\'은 직원 근무형태로 정한 거예요. 바꾸면 출퇴근카드의 출퇴근·연장 칸이 바뀌어요.</div>' : '');
+    h += extCompHtml(items, insD, spD);
     // 넣는 칸: 빠진 쪽과 시각을 미리 짐작 (오후 출근이면 야간으로 보고 퇴근은 다음날 아침)
     const c = cellInfo(items, dk.wd);
     let g = { type: '출근', time: stf && stf.shift === '야간' ? '17:00' : '09:00', nd: false };   // 기록이 없는 날: 근무형태에 맞는 출근 시각
@@ -1259,6 +1266,42 @@
     box.classList.remove('hidden');
   }
 
+
+  // ── 연장(대타) 근무 → 연차관리 '대체휴가 발생' (시간 단위, 분은 버림) ──
+  function extShifts(items, insD, spD) {
+    const outs = items.filter((r) => r.type === '퇴근').sort((a, b) => a.at - b.at);
+    return insD.map((r, k) => {
+      if ((spD.auto || [])[k] !== '연장') return null;
+      const next = k + 1 < insD.length ? insD[k + 1].at : Infinity, os = outs.filter((o) => o.at > r.at && o.at < next), o = os.length ? os[os.length - 1] : null;
+      return o ? { i: r, o: o, min: Math.round((o.at - r.at) / 60000), h: Math.floor((o.at - r.at) / 3600000) } : null;
+    }).filter(Boolean);
+  }
+  const compFor = (no, x) => ((D && D.comps) || []).filter((c) => c.no === String(no) && ((x.i.row && c.src === String(x.i.row)) || (!c.src && c.wd === x.i.wd && c.label === '연장근무')));
+  function extCompHtml(items, insD, spD) {
+    const ex = extShifts(items, insD, spD);
+    if (!ex.length) return '';
+    return '<div class="addbox" style="background:#eefaf3"><b>연장(대타) 근무 → 대체휴가</b>' + ex.map((x) => {
+      const got = compFor(dk.no, x), len = Math.floor(x.min / 60) + '시간' + (x.min % 60 ? ' ' + (x.min % 60) + '분' : '');
+      const btn = got.length ? '<span style="color:#0b7a43;font-weight:700">✓ 대체휴가 ' + got.map((c) => c.h + '시간').join(', ') + ' 등록됨</span>'
+        : !x.h ? '<span class="sub2">1시간이 안 돼서 대체휴가가 생기지 않아요</span>'
+        : x.i.pend || x.o.pend ? '<span class="sub2">저장이 끝나면 넣을 수 있어요</span>'
+        : '<button class="btn sm pri" data-act="extComp" data-i="' + x.i.id + '" data-o="' + x.o.id + '">' + ic('plus', 15) + '대체휴가 ' + x.h + '시간 넣기</button>';
+      return '<div class="row" style="justify-content:space-between;margin-top:6px"><span>' + esc(x.i.time) + ' ~ ' + (x.o.day !== x.i.wd ? '다음날 ' : '') + esc(x.o.time) + ' · ' + len + '</span>' + btn + '</div>';
+    }).join('') + '<div class="sub2" style="font-size:12px;margin-top:6px">시간 단위로만 생겨요 (2시간 30분 → 2시간). 넣으면 연차관리 ‘대체휴가 발생’에 들어가요.</div></div>';
+  }
+  async function extComp(iid, oid) {
+    const i = recById(iid), o = recById(oid);
+    if (!i || !o) return;
+    const h = Math.floor((o.at - i.at) / 3600000);
+    if (!h) return;
+    if (compFor(i.no, { i: i }).length) { toast('이미 넣었어요'); return; }
+    const doc = { emp: String(i.no), kind: 'comp', date: i.wd, d: 0, h: h, label: '연장근무', note: i.time + '~' + o.time + ' 연장(대타)' + (i.place ? ' · ' + i.place : ''), src: String(i.row || ''), ts: Date.now(), by: (D && D.me) || '관리자' };
+    try { await firebase.firestore().collection('leaveLogs').doc(Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).set(doc); }
+    catch (e) { alert(e && e.code === 'permission-denied' ? '관리자만 저장할 수 있어요' : '저장하지 못했어요. 잠시 후 다시 눌러 주세요'); return; }
+    (D.comps = D.comps || []).push({ no: doc.emp, wd: doc.date, h: h, src: doc.src, label: doc.label });
+    renderDrawer();
+    toast(i.name + ' ' + md(i.wd) + ' 대체휴가 ' + h + '시간을 연차관리에 넣었어요');
+  }
   // ── 기록 표 ──
   function listRows() {
     const a = D.recs.filter((r) => (!fil.no || r.no === fil.no) && (!fil.type || r.type === fil.type) && (!fil.place || r.place === fil.place) && (!fil.fix || r.fix || /관리자/.test(r.how)));
@@ -2033,7 +2076,7 @@
       // 연차 표시 자리: 출퇴근 칸이 비었으면 거기, 아니면 연장 칸, 둘 다 차 있으면 날짜 칸
       const lvAt = !lvTxt ? '' : !in1 && !out1 && !(rm && c) ? 'reg' : !in2 && !out2 ? 'ext' : 'day';
       const pl = (r) => '<td class="pl">' + (r ? esc(r.place || '') : '') + '</td>';
-      rows += '<tr data-wd="' + (!own.length && carried.length && prevWd ? prevWd0 : wd) + '"' + (w === 0 || w === 6 ? ' class="we"' : '') + '><td class="' + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') + '">' + String(d).padStart(2, '0') + ' ' + WEEK[w] + (lvAt === 'day' ? '<br>' + lvTxt : '') + (sbTxt ? '<br>' + sbTxt : '') + '</td>' +
+      rows += '<tr data-wd="' + wd + '"' + (w === 0 || w === 6 ? ' class="we"' : '') + '><td class="' + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') + '">' + String(d).padStart(2, '0') + ' ' + WEEK[w] + (lvAt === 'day' ? '<br>' + lvTxt : '') + (sbTxt ? '<br>' + sbTxt : '') + '</td>' +
         (lvAt === 'reg' ? '<td colspan="4">' + lvTxt + '</td>' : '<td>' + tm(in1, 'ti') + '</td>' + pl(in1) + '<td>' + tm(out1, 'to') + '</td>' + pl(out1)) +
         (rm || lvAt === 'ext' ? '<td colspan="4" class="rm' + (rm ? ' bad' : '') + '">' + [rm, lvAt === 'ext' ? lvTxt : ''].filter(Boolean).join(' · ') + '</td>' : '<td>' + tm(in2, 'ti') + '</td>' + pl(in2) + '<td>' + tm(out2, 'to') + '</td>' + pl(out2)) + '</tr>';
     }
@@ -2177,6 +2220,8 @@
         return;
       }
       if (act === 'closeDrawer') { closeDrawer(); return; }
+      if (act === 'drawerGo' && dk) { dk = { no: dk.no, wd: b.dataset.wd }; document.querySelectorAll('.grid td.sel').forEach((e) => e.classList.remove('sel')); renderDrawer(); return; }
+      if (act === 'extComp') { extComp(b.dataset.i, b.dataset.o); return; }
       if (act === 'undo') { const t = $('toast'); if (t._undo) { const f = t._undo; t._undo = null; t.classList.add('hidden'); f(); } return; }
       if (act === 'del') { const rec = recById(b.closest('[data-id]').dataset.id); if (rec) delRec(rec); return; }
       if (act === 'kkAdd') { kkAddChecked(); return; }
