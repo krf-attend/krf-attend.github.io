@@ -782,7 +782,7 @@
         .map((l) => ({ no: String(l.sub), wd: l.date, forNo: String(l.emp), memo: l.subNote || '' }));
       comps = lvAll.filter((l) => l.kind === 'comp').map((l) => ({ no: String(l.emp), wd: l.date, h: Number(l.h) || 0, src: l.src ? String(l.src) : '', label: l.label || '' }));
       leaves = lvAll.filter((l) => (l.kind === 'use' || l.kind === 'cuse') && l.label !== '기존 사용분')   // 프로그램 쓰기 전 사용분은 쉰 날짜가 아님
-        .map((l) => ({ no: String(l.emp), wd: l.date, kind: l.kind === 'use' ? '연차' : '대체휴가', d: Number(l.d) || 0, h: Number(l.h) || 0 }));
+        .map((l) => ({ id: l.id, no: String(l.emp), wd: l.date, kind: l.kind === 'use' ? '연차' : '대체휴가', d: Number(l.d) || 0, h: Number(l.h) || 0, sub: l.sub || '' }));
       if (got[1]) leaveH = { d: Number(got[1].dayH) || 8, n: Number(got[1].nightH) || 8 };
     } catch (e) { leaveErr = true; console.warn('[DB] 연차 기록을 받지 못함', e); }
     return { ok: true, month: p.month, recs: recs, staff: staff, places: await placeChoices(), me: myName(), leaves: leaves, subs: subs, comps: comps, leaveErr: leaveErr, leaveH: leaveH };
@@ -888,7 +888,7 @@
     return Math.max(end, dayStart + (24 + NIGHT_UNTIL_H) * 3600 * 1000);
   }
   const API_URL = 'https://script.google.com/macros/s/AKfycbz2JDvgmLBp1pYNwQiugaEPmIAR8C9f4fESfAICl5dmrbfS3RxNDce04pqRSEsf8q09/exec';
-  const VER = '2026-12-26 22:45';
+  const VER = '2026-12-26 22:55';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
@@ -1243,7 +1243,15 @@
         '<button class="btn sm" data-act="drawerGo" data-wd="' + pd + '">' + md(pd) + ' 열기</button><br>이 날짜에 따로 근무한 기록(회의·교육 등)은 아래 ‘기록 넣기’로 넣으면 돼요.</div>';
     }
     const lvD = stf ? leaveOf(dk.no, dk.wd, leaveDayH(stf.shift)) : [];
-    if (lvD.length) h += '<div class="sub2" style="margin:8px 0"><b style="color:#1b64da">' + lvD.map((x) => x.kind + ' ' + leaveText(x.h, leaveDayH(stf.shift))).join(' · ') + '</b> 사용한 날이에요. 고치려면 ‘연차관리’에서 바꿔 주세요.</div>';
+    if (lvD.length) {   // 이날 휴가: 한 건씩 보여 주고 그 자리에서 지울 수 있게
+      const LH = leaveDayH(stf.shift), one = ((D && D.leaves) || []).filter((l) => l.no === String(dk.no) && l.wd === dk.wd);
+      h += '<div class="addbox" style="background:#eef5ff"><b style="color:#1b64da">이날 휴가</b>' + one.map((l) => {
+        const len = l.d && !l.h ? (l.d === 1 ? '하루' : l.d + '일') : l.h === LH / 2 && !l.d ? '반차' : leaveText(l.d * LH + l.h, LH);
+        const sb = l.sub && l.sub !== 'none' ? ' · 대체 ' + esc(nameOf(l.sub) || l.sub) : l.sub === 'none' ? ' · 대체 필요 없음' : '';
+        return '<div class="row" style="justify-content:space-between;margin-top:6px"><span><b>' + l.kind + '</b> ' + len + sb + '</span>' +
+          (l.id ? '<button class="btn sm no" data-act="lvDel" data-id="' + esc(l.id) + '">' + ic('trash', 15) + '지우기</button>' : '') + '</div>';
+      }).join('') + '<div class="sub2" style="font-size:12px;margin-top:6px">지우면 연차관리에서도 지워져요. 일수·대체근무자를 바꾸려면 ‘연차관리’에서 고쳐 주세요.</div></div>';
+    }
     if (!items.length) h += '<div class="sub2" style="margin:8px 0">이 날 기록이 없어요</div>';
     else h += '<table><tbody>' + items.map((r) => '<tr class="ed keep' + (r.pend ? ' pend' : '') + '" data-id="' + r.id + '">' + edCells(r) + clsSel(r) +
       '<td><button class="btn sm no" data-act="del" title="이 기록 지우기">' + ic('trash', 15) + '지우기</button></td></tr>').join('') + '</tbody></table>' +
@@ -1281,6 +1289,15 @@
     const lv = t.value === '연차' || t.value === '대체휴가';
     $('aRec').style.display = lv ? 'none' : ''; $('aLv').style.display = lv ? '' : 'none';
     const hs = $('aAmt').value === 'h'; $('aHrs').style.display = hs ? '' : 'none'; $('aHrsU').style.display = hs ? '' : 'none';
+  }
+  async function lvDel(id) {
+    const l = ((D && D.leaves) || []).filter((x) => x.id === id)[0];
+    if (!l) return;
+    if (!confirm((nameOf(l.no) || '') + ' ' + md(l.wd) + ' ' + l.kind + ' 기록을 지울까요?\n연차관리에서도 지워져요.')) return;
+    try { await firebase.firestore().collection('leaveLogs').doc(id).delete(); }
+    catch (e) { alert(e && e.code === 'permission-denied' ? '관리자만 지울 수 있어요' : '지우지 못했어요. 잠시 후 다시 눌러 주세요'); return; }
+    toast((nameOf(l.no) || '') + ' ' + md(l.wd) + ' ' + l.kind + ' 기록을 지웠어요');
+    dropMonths(); load(true);
   }
   async function addLeave(no, wd) {
     const stf = (D.staff || []).filter((x) => String(x.no) === String(no))[0], H = leaveDayH(stf ? stf.shift : '');
@@ -2250,6 +2267,7 @@
         return;
       }
       if (act === 'closeDrawer') { closeDrawer(); return; }
+      if (act === 'lvDel') { lvDel(b.dataset.id); return; }
       if (act === 'drawerGo' && dk) { dk = { no: dk.no, wd: b.dataset.wd }; document.querySelectorAll('.grid td.sel').forEach((e) => e.classList.remove('sel')); renderDrawer(); return; }
       if (act === 'extComp') { extComp(b.dataset.i, b.dataset.o); return; }
       if (act === 'undo') { const t = $('toast'); if (t._undo) { const f = t._undo; t._undo = null; t.classList.add('hidden'); f(); } return; }
