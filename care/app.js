@@ -191,8 +191,13 @@ async function jf(u,o){let r;try{r=await fetch(u,{cache:'no-store',referrerPolic
 function attRt(){const K='firebase:authUser:'+CLOUD.apiKey,pick=v=>v?.uid&&v.stsTokenManager?.refreshToken?{uid:v.uid,rt:v.stsTokenManager.refreshToken}:null,ls=()=>{try{return pick(JSON.parse(localStorage.getItem(K+':[DEFAULT]')))}catch(e){return null}};
  return new Promise(ok=>{let r;try{r=indexedDB.open('firebaseLocalStorageDb')}catch(e){return ok(ls())}r.onupgradeneeded=()=>r.transaction.abort();r.onerror=()=>ok(ls());
   r.onsuccess=()=>{const d=r.result;if(!d.objectStoreNames.contains('firebaseLocalStorage')){d.close();return ok(ls())}const q=d.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').getAll();q.onerror=()=>{d.close();ok(ls())};q.onsuccess=()=>{d.close();const x=(q.result||[]).find(v=>String(v.fbase_key||'').startsWith(K));ok(pick(x?.value)||ls())}}})}
+const devId=()=>{let d=null;try{d=localStorage.getItem('deviceId')}catch(e){}if(!d){d=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);try{localStorage.setItem('deviceId',d)}catch(e){}}return d};
+/* 출퇴근 서버(구글 스크립트): 기기 등록 신청과 승인 확인만 맡긴다. 돌봄 기록은 보내지 않는다. */
+async function srv(action,p){let r;try{r=await fetch(CLOUD.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,...p}),referrerPolicy:'no-referrer',credentials:'omit',cache:'no-store'});return await r.json()}catch(e){throw new CErr('net','인터넷 연결을 확인해 주세요.')}}
 async function token(){let s=CL.st;
- if(ATT){if(CL.id&&Date.now()<CL.ex)return CL.id;const a=await attRt();if(!a)throw new CErr('NOATT','출퇴근 앱에서 먼저 이 기기를 등록해 주세요.');if(!s||s.uid!==a.uid)s=CL.st={uid:a.uid};s.rt=a.rt;await kvP('cl',s);
+ if(ATT){if(CL.id&&Date.now()<CL.ex)return CL.id;
+  if(!s?.own){const a=await attRt();if(a){if(!s||s.uid!==a.uid)s=CL.st={uid:a.uid};s.rt=a.rt}else{const j=await jf(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${CLOUD.apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{"returnSecureToken":true}'});s=CL.st={uid:j.localId,rt:j.refreshToken,own:true};CL.id=j.idToken;CL.ex=Date.now()+(+j.expiresIn-120)*1e3;await kvP('cl',s);return CL.id}}
+  await kvP('cl',s);
   const j=await jf(`https://securetoken.googleapis.com/v1/token?key=${CLOUD.apiKey}`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(s.rt)});CL.id=j.id_token;CL.ex=Date.now()+(+j.expires_in-120)*1e3;return CL.id}
  if(!s?.rt){const j=await jf(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${CLOUD.apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{"returnSecureToken":true}'});s=CL.st={...(s||{}),uid:j.localId,rt:j.refreshToken};CL.id=j.idToken;CL.ex=Date.now()+(+j.expiresIn-120)*1e3;await kvP('cl',s);return CL.id}
  if(CL.id&&Date.now()<CL.ex)return CL.id;const j=await jf(`https://securetoken.googleapis.com/v1/token?key=${CLOUD.apiKey}`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(s.rt)});CL.id=j.id_token;CL.ex=Date.now()+(+j.expires_in-120)*1e3;if(j.refresh_token!==s.rt){s.rt=j.refresh_token;await kvP('cl',s)}return CL.id}
@@ -236,7 +241,8 @@ async function loadDevs(){const R=await fc(':runQuery',{structuredQuery:{from:[{
 async function wipe(msg){S.key=S.raw=S.hk=null;S.user=null;pend.clear();DB.close();await new Promise(r=>{const q=indexedDB.deleteDatabase(DBN);q.onsuccess=q.onerror=q.onblocked=r});app.innerHTML=`<div class="gate card"><h1>사용이 끝난 기기입니다</h1><p>${msg}</p></div>`;return'cut'}
 /* 출퇴근 직원 표로 이 기기가 누구인지 확인한다. 승인·퇴사·관리자 여부는 출퇴근에서 정한 그대로 따른다. */
 async function attCheck(){try{await token()}catch(e){if(e.code==='NOATT'){CL.why='none';return'none'}throw e}
- const den=e=>{if(e.code==='PERMISSION_DENIED')return null;throw e};let me={s:'wait'};const d=await getD('devices/'+CL.st.uid).catch(den);
+ const den=e=>{if(e.code==='PERMISSION_DENIED')return null;throw e};let me={s:'wait'},d=await getD('devices/'+CL.st.uid).catch(den);
+ if(CLOUD.api&&(!d||d.deviceId!==devId()||(d.super!==true&&!String(d.no??'')))){const b=await srv('fbBind',{deviceId:devId(),uid:CL.st.uid}).catch(()=>null);if(b?.ok)d=await getD('devices/'+CL.st.uid).catch(den)}
  if(d){const no=String(d.no??''),sup=d.super===true,st=no?await getD('staff/'+no).catch(den):null,ok=sup||!!(st&&st.status!=='퇴사'&&(d.pc===true?st.admin===true:st.ok===true&&st.dev===d.deviceId)),adm=sup||(ok&&st.admin===true);
   me={s:ok?'ok':'wait',no,sup,adm,name:st?.name||d.name||'관리자',shift:st?.shift||''};if(ok&&!adm&&!await getD(PA+'/'+no).catch(den))me.s='nocare'}
  const s=CL.st,was=s.ok;s.ok=me.s==='ok';s.adm=!!me.adm;CL.why=me.s;if(me.no!==undefined){s.no=me.no;s.sup=!!me.sup;s.name=me.name;s.shift=me.shift}
@@ -339,13 +345,31 @@ const gate=(h,p,x='')=>{app.innerHTML=`<div class="gate card"><h1>${h}</h1><p>${
 async function attGate(){let s;try{s=await Promise.race([checkMe(),new Promise((_,no)=>setTimeout(()=>no(new CErr('net','')),9000))])}catch(e){if(S.meta&&CL.st?.ok&&Date.now()-(CL.st.seen||0)<3*864e5&&attUsers().length)return false;return gate('인터넷 연결을 확인해 주세요','출퇴근 앱의 승인을 확인해야 열 수 있습니다. 연결한 뒤 다시 열어 주세요.','<button class="b p" data-a="reload">다시 열기</button>')}
  if(s==='cut')return true;const go2='<a class="b p" href="../" style="display:block;text-align:center;text-decoration:none">출퇴근 앱 열기</a>';
  if(s==='none')return gate('돌봄일지','출퇴근 앱에서 먼저 이 기기를 등록하고 승인을 받아 주세요. 승인된 기기는 돌봄일지에서 다시 등록하지 않습니다.',go2);
- if(!CL.st.ok)return CL.why==='nocare'?gate(`${esc(CL.st.name||'')}님`,'아직 돌봄일지 사용자로 정해지지 않았습니다. 관리자가 정하면 바로 열립니다.'):gate('돌봄일지','출퇴근 앱에서 이 기기의 승인을 받아 주세요.',go2);
+ if(!CL.st.ok)return CL.why==='nocare'?gate(`${esc(CL.st.name||'')}님`,'아직 돌봄일지 사용자로 정해지지 않았습니다. 관리자가 정하면 바로 열립니다.'):CLOUD.api?attReg():gate('돌봄일지','출퇴근 앱에서 이 기기의 승인을 받아 주세요.',go2);
  try{await fetchMeta()}catch(e){}
  if(!S.meta)return CL.st.adm?(attSetup(),true):gate(`${esc(CL.st.name||'')}님`,'아직 준비 중입니다. 관리자가 처음 설정을 마치면 열립니다.');
  if(!attUsers().length)return gate(`${esc(CL.st.name||'')}님`,CL.st.adm?'돌봄일지는 기록을 잠가 두어, 처음에는 첫 비밀번호가 필요합니다. 먼저 설정한 관리자에게 받아 주세요. (관리 → 종사자 → 출퇴근 직원에서 불러오기)':'아직 돌봄일지 사용자로 정해지지 않았습니다. 관리자가 정하면 바로 열립니다.');
  return false}
+/* 처음 쓰는 기기: 여기서 이름을 골라 등록을 신청한다. 승인은 출퇴근 관리자가 한 번만 한다(출퇴근과 함께 쓰는 승인). */
+let aT;function attWait(name){clearTimeout(aT);gate(`${esc(name||'')}님, 등록을 신청했습니다`,'관리자가 승인하면 화면이 저절로 바뀝니다. 승인은 한 번만 받으면 출퇴근과 돌봄일지 모두에 쓰입니다.','<p class="bad" id="er" role="alert"></p>');
+ const f=async()=>{try{await checkMe();if(CL.st.ok||CL.why==='nocare')return location.reload()}catch(e){}aT=setTimeout(f,7000)};aT=setTimeout(f,5000);return true}
+async function attReg(){let s;try{s=await srv('status',{deviceId:devId()});if(s?.auth==='none'&&!Array.isArray(s.staff))s.staff=(await srv('staff',{deviceId:devId()})).staff||[]}catch(e){return gate('인터넷 연결을 확인해 주세요','연결한 뒤 다시 열어 주세요.','<button class="b p" data-a="reload">다시 열기</button>')}
+ if(!s?.ok)return gate('돌봄일지','기기 상태를 확인하지 못했습니다. 잠시 뒤 다시 열어 주세요.','<button class="b p" data-a="reload">다시 열기</button>');
+ if(s.auth==='pending')return attWait(s.name);
+ if(s.auth==='taken')return gate(`${esc(s.name||'')}님은 다른 휴대폰에 등록되어 있습니다`,'휴대폰을 바꾸셨으면 관리자에게 ‘휴대폰 등록 초기화’를 부탁해 주세요.');
+ if(s.auth==='retired')return gate('사용할 수 없습니다','관리자에게 문의해 주세요.');
+ if(s.auth==='ok')return gate('승인을 확인하는 중입니다','잠시 뒤 다시 열어 주세요.','<button class="b p" data-a="reload">다시 열기</button>');
+ const L=(s.staff||[]).filter(e=>!e.taken);
+ app.innerHTML=`<div class="gate card"><h1>돌봄일지</h1><p>처음 쓰는 기기입니다. <b>내 이름</b>을 눌러 등록을 신청하세요. 관리자가 한 번 승인하면 출퇴근과 돌봄일지 모두에 쓰입니다.</p><div class="pick">${L.map(e=>`<button class="b" data-a="attpick" data-v="${esc(e.no)}|${esc(e.name)}">${esc(e.name)}${e.dup?` <span class="sub">${esc(e.dept||e.no)}</span>`:''}</button>`).join('')||'<p class="sub">고를 수 있는 이름이 없습니다.</p>'}</div><p class="sub" style="margin-top:.8rem">내 이름이 안 보이면 이미 다른 휴대폰에 등록된 것입니다. 관리자에게 ‘휴대폰 등록 초기화’를 부탁하세요.${mob()?'':'<br>관리자 PC는 출퇴근 관리 화면에서 ‘PC 연결’을 먼저 해 주세요.'}</p><p class="bad" id="er" role="alert"></p><p style="margin-top:1rem"><button class="b s" data-a="demo">가상 자료로 체험하기</button></p></div>`;return true}
+async function attPickMe(v){const[no,name]=v.split('|');if(!(await ask(`<h2>${esc(name)}님이 맞으세요?</h2><p>이 기기를 ${esc(name)}님의 기기로 등록 신청합니다.</p>`,[['아니요',0],['네, 신청합니다',1,'p']])).v)return;let r;try{r=await srv('register',{deviceId:devId(),no:isNaN(+no)?no:+no})}catch(e){r=null}
+ if(!r?.ok)return $('#er')&&($('#er').textContent='등록하지 못했습니다. 잠시 뒤 다시 해 주세요.');if(r.auth==='taken')return gate(`${esc(r.name||name)}님은 다른 휴대폰에 등록되어 있습니다`,'휴대폰을 바꾸셨으면 관리자에게 ‘휴대폰 등록 초기화’를 부탁해 주세요.');attWait(r.name||name)}
 function attSetup(){setup();const f=$('#fset'),n=f.elements.name;n.value=CL.st.name||'';n.readOnly=!!CL.st.no;f.querySelector('h1').insertAdjacentHTML('afterend','<p class="note">출퇴근 앱에서 관리자로 확인되었습니다. 이용자 기록을 잠그는 열쇠를 지금 한 번 만듭니다.</p>')}
+function kakaoOut(){const ua=navigator.userAgent||'';if(!/KAKAOTALK/i.test(ua))return false;const here=location.origin+location.pathname;
+ if(/Android/i.test(ua)&&!/[?&]nochrome=1/.test(location.search))location.href='intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(here+'?nochrome=1')+';end';
+ else if(/iPhone|iPad|iPod/i.test(ua))location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(here);
+ app.innerHTML=`<div class="gate card"><h1>돌봄일지</h1><p>카카오톡 안에서는 열 수 없습니다. 출퇴근 앱을 쓰는 <b>크롬(아이폰은 사파리)</b>에서 열어 주세요.</p><p class="note">오른쪽 아래 ⋮ → <b>다른 브라우저로 열기</b></p><p class="sub" style="word-break:break-all">${esc(here)}</p><button class="b p" data-a="cplink" data-v="${esc(location.pathname.split('/').pop()||'index.html')}">주소 복사</button></div>`;return true}
 async function boot(){
+ if(ATT&&kakaoOut())return;
  if(onM&&innerWidth>760)return phoneGate();
  if(cloudOn()&&window.top!==window.self){let same=false;try{same=ATT&&window.top.location.origin===location.origin&&window.parent===window.top}catch(e){}if(!same)return app.textContent='주소를 직접 열어 주세요.'}
  if(!window.crypto?.subtle||!window.indexedDB)return app.innerHTML=`<div class="gate card"><h1>이 브라우저에서는 열 수 없습니다</h1><p>윈도우 PC의 크롬 또는 엣지에서 이 파일을 열어 주세요.</p></div>`;
@@ -749,7 +773,7 @@ const A={demo,setup,recover,lock,
  clink:async()=>{toast('연결하는 중입니다.');try{await cloudBoot();log('온라인 연결');toast('온라인에 연결했습니다.')}catch(e){toast(e.message)}go(0,1)},
  dset:async v=>{const[id,k]=v.split('|'),d=CL.req.find(x=>x.id===id);if(k==='cut'&&d.ok&&!(await ask(`<h2>${esc(d.name)} 기기를 막을까요?</h2><p>그 기기에서는 더 이상 기록을 볼 수 없습니다.</p>`,[['취소',0],['사용 막기',1,'r']])).v)return;const o={name:d.name,code:d.code||'',ok:k!=='cut',adm:k==='adm',cut:k==='cut'};await commit([wr('devices/'+id,o,{updateTime:d._ut})]);log(`기기 ${({ok:'승인',cut:'막음',adm:'관리자 기기로',staff:'관리자 기기 해제'})[k]}: ${d.name}`);go(0,1)},
  ddel:async id=>{await commit([{delete:`${FS()}/devices/${id}`}]);go(0,1)},
- attstaff:()=>attPick(),reload:()=>location.reload(),
+ attstaff:()=>attPick(),attpick:v=>attPickMe(v),reload:()=>location.reload(),
  undemo:()=>{indexedDB.deleteDatabase('carelog-demo');location.reload()},
  go:v=>{V.dd='';PV.st=null;PV.be=false;PV.un=[];V.more.clear();if(v==='journal'&&!isAdm()){V.jid='';V.tab=0;V.cid=''}return go(v)},
  as:async v=>{await flush();S.user=S.meta.users.find(u=>u.id===v);S.raw=isAdm()?S.demoRaw:null;enter('today')},
@@ -847,7 +871,7 @@ const A={demo,setup,recover,lock,
  flink:async()=>{S.fileErr='';try{const n=await syncFile();toast('연결했습니다.'+(n?` 기록 ${n}건을 합쳤습니다.`:''))}catch(e){toast(S.fileErr);fh=null;S.fileErr='';return go(0,1)}await kvP('fh',fh).catch(()=>toast('이 컴퓨터에서는 들어올 때마다 파일을 다시 연결해야 합니다.'));log('공유 파일 연결');go(0,1)},
  fsync:async()=>{try{if(await fh.requestPermission({mode:'readwrite'})!=='granted')throw 0;S.fileErr='';const n=await syncFile();toast(n?`기록 ${n}건을 새로 받았습니다.`:'모두 최신입니다.')}catch(e){toast(S.fileErr||'파일 사용 허용이 필요합니다.')}go(0,1)},
  foff:async()=>{await kvD('fh');fh=null;S.fileAt=0;S.fileErr='';go(0,1)}};
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled||(!S.user&&!['demo','setup','recover','pwlogin','phonewin','cplink'].includes(b.dataset.a)))return;try{await A[b.dataset.a](b.dataset.v,b)}catch(x){console.error(x);toast('처리하지 못했습니다. 다시 한 번 눌러 주세요.')}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled||(!S.user&&!['demo','setup','recover','pwlogin','phonewin','cplink','attpick','reload'].includes(b.dataset.a)))return;try{await A[b.dataset.a](b.dataset.v,b)}catch(x){console.error(x);toast('처리하지 못했습니다. 다시 한 번 눌러 주세요.')}});
 document.addEventListener('input',e=>{const d=e.target.dataset,v=e.target.value;if(d.x){const[n,k]=d.x.split('|');aMod(+n,a=>{a[k]=v;if(k==='text'){delete a.cp;e.target.closest('.act').querySelector('.cp')?.remove()}})}else if(d.abc){const[i,k]=d.abc.split('|');abcMod(L=>L[i][k]=v)}else if(d.o){const[c,k,x]=d.o.split('|');oMod(k,{[x]:v},c);if(1)e.target.parentNode.querySelector('.cp')?.remove()}else if(d.f)setF(jr(),d.f,v)});
 document.addEventListener('click',e=>{if(V.dd&&!e.target.closest('.dd')){V.dd='';$$('.ddm').forEach(x=>x.remove());$$('.ddb').forEach(x=>x.setAttribute('aria-expanded',false))}},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&V.dd){V.dd='';go(0,1)}});
