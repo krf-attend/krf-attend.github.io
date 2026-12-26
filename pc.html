@@ -210,6 +210,7 @@
     <button class="nav" data-view="leave"><span data-ic="calendar"></span>연차관리</button>
     <div class="grp">기록</div>
     <button class="nav" data-view="miss"><span data-ic="alert"></span>빠진 기록<span class="n hidden" id="missN"></span></button>
+    <button class="nav" data-view="kakao"><span data-ic="list"></span>카톡 기록 가져오기</button>
     <button class="nav" data-view="list"><span data-ic="list"></span>전체 기록</button>
     <button class="nav" data-view="log"><span data-ic="history"></span>수정 이력</button>
     <div class="foot">
@@ -883,7 +884,7 @@
     return Math.max(end, dayStart + (24 + NIGHT_UNTIL_H) * 3600 * 1000);
   }
   const API_URL = 'https://script.google.com/macros/s/AKfycbz2JDvgmLBp1pYNwQiugaEPmIAR8C9f4fESfAICl5dmrbfS3RxNDce04pqRSEsf8q09/exec';
-  const VER = '2026-12-25 06:00';
+  const VER = '2026-12-26 19:50';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
@@ -973,10 +974,10 @@
     return out;
   }
 
-  const TITLE = { today: '오늘 현황', grid: '월간 표', list: '전체 기록', miss: '빠진 기록', log: '수정 이력', staff: '직원', place: '장소', sheet: '근태기록표', card: '출퇴근카드', conv: '사업실적 변환 (통합돌봄 기록지 → 월별 달력)', leave: '연차관리' };
-  const MONTHLY = { grid: 1, list: 1, miss: 1, log: 1, sheet: 1, card: 1 }, HAS_CSV = { grid: 1, list: 1, miss: 1, log: 1, staff: 1, place: 1, sheet: 1 };
+  const TITLE = { today: '오늘 현황', grid: '월간 표', list: '전체 기록', miss: '빠진 기록', log: '수정 이력', staff: '직원', place: '장소', sheet: '근태기록표', card: '출퇴근카드', conv: '사업실적 변환 (통합돌봄 기록지 → 월별 달력)', leave: '연차관리', kakao: '카톡 기록 가져오기' };
+  const MONTHLY = { grid: 1, list: 1, miss: 1, log: 1, sheet: 1, card: 1, kakao: 1 }, HAS_CSV = { grid: 1, list: 1, miss: 1, log: 1, staff: 1, place: 1, sheet: 1 };
   let ym = ymStr(new Date()), view = TITLE[store.get('pcView')] ? store.get('pcView') : 'grid', D = null, loadSeq = 0, idSeq = 0;
-  const needD = () => view === 'grid' || view === 'list' || view === 'miss' || view === 'card';
+  const needD = () => view === 'grid' || view === 'list' || view === 'miss' || view === 'card' || view === 'kakao';
   const cache = {};
   let fil = { no: '', type: '', place: '', fix: false }, sort = { k: 'wd', dir: -1 }, dk = null;
   const sel = new Set();
@@ -1146,7 +1147,7 @@
         if (!d || !d.ok || cache[p]) return;
         d.recs.forEach((r) => { r.id = 'r' + (++idSeq); });
         cache[p] = d;
-        if (prevYm() === p && D && (view === 'card' || view === 'grid')) render();
+        if (prevYm() === p && D && (view === 'card' || view === 'grid' || view === 'kakao')) render();
       }).catch(() => { delete prevBusy[p]; });
     }
     return {};
@@ -1324,6 +1325,286 @@
           '<td><input type="time" class="mT" value="' + g.time + '"></td><td><label><input type="checkbox" class="mN"' + (g.nd ? ' checked' : '') + '> 다음날</label></td>' +
           '<td>' + placeSel(D.places.indexOf(r.has.place) >= 0 ? r.has.place : '', 'class="mP"') + '</td><td><button class="btn sm pri" data-act="missAdd">' + ic('plus', 15) + '넣기</button></td></tr>';
       }).join('') + '</tbody></table></div>';
+  }
+
+  // ── 카톡 기록 가져오기: 카톡방 대화 내보내기(.txt/.eml)에서 출퇴근 보고를 찾아, 시스템에 없는 것만 넣고 시각이 다른 것은 따로 보여 줌 ──
+  let KK = null;                                     // { file, events: [...] }
+  const kkAdded = new Set();
+  const kkPad = (n) => String(n).padStart(2, '0');
+  const kkMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+  const kkPrevDate = (d) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - 1); return dStr(x); };
+  function kkParse(text) {
+    text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    const msgs = [], ap = (a, h) => (+h % 12) + (a === '오후' ? 12 : 0);
+    const h1 = /^(\d{4})년 (\d{1,2})월 (\d{1,2})일 (오전|오후) (\d{1,2}):(\d{2}), (.+?) : (.*)$/;   // PC 내보내기 (.eml / 새 .txt)
+    const d2 = /^-+ (\d{4})년 (\d{1,2})월 (\d{1,2})일 .*요일 -+$/;                                    // 예전 .txt: 날짜 줄
+    const h2 = /^\[(.+?)\] \[(오전|오후) (\d{1,2}):(\d{2})\] (.*)$/;                                    //            [이름] [오후 3:58] 내용
+    let cur = '';
+    text.split('\n').forEach((line) => {
+      let m;
+      if ((m = line.match(h1))) { msgs.push({ date: m[1] + '-' + kkPad(m[2]) + '-' + kkPad(m[3]), time: kkPad(ap(m[4], m[5])) + ':' + m[6], who: m[7], txt: m[8] }); return; }
+      if ((m = line.match(d2))) { cur = m[1] + '-' + kkPad(m[2]) + '-' + kkPad(m[3]); return; }
+      if (cur && (m = line.match(h2))) { msgs.push({ date: cur, time: kkPad(ap(m[2], m[3])) + ':' + m[4], who: m[1], txt: m[5] }); return; }
+      if (/^\d{4}년 \d{1,2}월 \d{1,2}일 (오전|오후) \d{1,2}:\d{2}$/.test(line)) return;               // 날짜 구분 줄
+      if (msgs.length && !/^\d{4}년 \d{1,2}월 \d{1,2}일 (오전|오후)/.test(line)) msgs[msgs.length - 1].txt += '\n' + line;
+    });
+    return msgs;
+  }
+  function kkEvents(msgs) {
+    const names = D.staff.map((s) => s.name).filter(Boolean).sort((a, b) => b.length - a.length);
+    const norm = (w) => String(w).replace(/krf|선생님|선생|\s/gi, '').replace(/t$/i, '');
+    const fix = (t) => t.replace(/벅/g, '박').replace(/박현자/g, '박현지');
+    const out = [];
+    msgs.forEach((m) => {
+      const who = norm(m.who);
+      if (names.indexOf(who) < 0) return;                                          // 직원이 보낸 메시지만
+      const raw = m.txt.replace(/메시지가 삭제되었습니다\.?/g, '').replace(/\s+/g, ' ').trim();
+      let t = fix(raw).replace(/(출근|퇴근)\s*보고/g, '').replace(/(출근|퇴근)\s*때/g, '');
+      if (/(휴가|대휴|연가|반차|대체\s*휴)/.test(t)) return;                         // 휴가 신청은 출퇴근이 아님
+      const hasOut = /(퇴근|토\s*근)/.test(t), hasIn = /(출근|츌근)/.test(t);
+      if (!hasOut && !hasIn) return;
+      const kind = hasOut ? '퇴근' : '출근';
+      const named = names.filter((n) => t.indexOf(n) >= 0);
+      const place = (D.places || []).filter((p) => t.indexOf(p) >= 0)[0] || (/시청역/.test(t) && (D.places || []).indexOf('외부') >= 0 ? '외부' : '');
+      // 시각: 본문에 적은 시각이 있으면 그것, 없으면 카톡 보낸 시각. 바우처(시작·종료·결제) 글의 시각은 이용인 시간이라 쓰지 않음
+      let stated = '';
+      if (!/(시작|종료|종로|결제|결재)/.test(t)) {
+        const s = t.match(/(\d{1,2})\s*시\s*(\d{1,2})\s*분/) || t.match(/(\d{1,2}):(\d{2})/) || t.match(/(\d{1,2})\s*시(?!간|청)/);
+        if (s && +s[1] < 24 && (!s[2] || +s[2] < 60)) stated = kkPad(+s[1]) + ':' + kkPad(s[2] ? +s[2] : 0);
+      }
+      const notes = [];
+      if (/(하고\s*있습니다|가고\s*있|가는\s*중)/.test(t)) notes.push('가는 중이라고 보낸 메시지');
+      if (stated && stated !== m.time) notes.push('카톡은 ' + m.time + '에 보냄');
+      (named.length ? named : [who]).forEach((p) => out.push({ who: p, date: m.date, kind: kind, time: stated || m.time, src: stated ? '본문 시각' : '카톡 시각',
+        place: place, guess: false, raw: raw, sender: who, notes: notes.slice() }));
+    });
+    // 같은 사람·같은 날·같은 구분이 1시간 안에 또 오면 하나만
+    const ded = [];
+    out.forEach((e) => { if (!ded.some((x) => x.who === e.who && x.date === e.date && x.kind === e.kind && Math.abs(kkMin(x.time) - kkMin(e.time)) <= 60)) ded.push(e); });
+    // 장소를 안 적었으면: 그 사람이 같은 구분으로 가장 많이 적은 장소로 짐작
+    ded.forEach((e) => {
+      if (e.place) return;
+      const cnt = {};
+      ded.forEach((x) => { if (x.who === e.who && x.kind === e.kind && x.place && !x.guess) cnt[x.place] = (cnt[x.place] || 0) + 1; });
+      const best = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+      if (best) { e.place = best; e.guess = true; e.notes.push('장소 안 적음 → ' + best + '로 짐작'); }
+      else e.notes.push('장소 안 적음');
+    });
+    // 아침에 '출근'이라고 보내고 곧 '퇴근'을 보낸 경우는 잘못 쓴 것 같아 확인
+    ded.forEach((e) => {
+      if (e.kind !== '출근' || kkMin(e.time) < 300 || kkMin(e.time) >= 720) return;
+      if (ded.some((x) => x.who === e.who && x.date === e.date && x.kind === '퇴근' && kkMin(x.time) >= kkMin(e.time) && kkMin(x.time) - kkMin(e.time) <= 90)) { e.doubt = true; e.notes.push('바로 뒤에 퇴근 보고가 있어요 (퇴근을 잘못 쓴 것 같아요)'); }
+    });
+    return ded;
+  }
+  // 휴가 신청 글 → 연차관리 기록 (연차 사용 / 대체휴가 사용). 보낸 사람 본인의 신청만
+  function kkLeaves(msgs) {
+    const norm = (w) => String(w).replace(/krf|선생님|선생|\s/gi, '').replace(/t$/i, '');
+    const out = [];
+    msgs.forEach((m) => {
+      const s = D.staff.filter((x) => x.name === norm(m.who))[0];
+      if (!s) return;
+      const [my, mm, md0] = m.date.split('-').map(Number);
+      // 줄마다 나누되, 휴가 낱말이 없는 줄(날짜만 적은 줄)은 다음 줄에 붙여서 봄
+      const parts = []; let buf = '';
+      m.txt.replace(/메시지가 삭제되었습니다\.?/g, '').split('\n').forEach((ln) => {
+        buf = (buf ? buf + ' ' : '') + ln;
+        if (/(휴가|연가|연차|대휴|반차|대체\s*휴무)/.test(ln)) { buf.split(/(?<=니다\.?)\s+/).forEach((c) => parts.push(c)); buf = ''; }
+      });
+      parts.forEach((chunk) => {
+        const t = chunk.replace(/\s+/g, ' ').trim();
+        if (!/(휴가|연가|연차|대휴|반차|대체\s*휴무)/.test(t) || !/(신청|사용|쓰겠|쓸게)/.test(t)) return;
+        const kind = /(대휴|대체\s*휴무|대체\s*휴가)/.test(t) ? 'cuse' : 'use';
+        const ymFix = (y, mo, d) => { if (!y) y = my + (mo < mm - 6 ? 1 : 0); return y + '-' + kkPad(mo) + '-' + kkPad(d); };
+        const dates = [], re = /(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일?|(\d{1,2})\s*\/\s*(\d{1,2})|(\d{1,2})\s*\.\s*(\d{1,2})\s*일/g;
+        let r;
+        while ((r = re.exec(t))) {
+          const mo = +(r[2] || r[4] || r[6]), d = +(r[3] || r[5] || r[7]);
+          if (mo < 1 || mo > 12 || d < 1 || d > 31) continue;
+          if (/^\s*\S{0,3}\s*(대체\s*근무|근무)/.test(t.slice(re.lastIndex, re.lastIndex + 12))) continue;   // '11월 06일 대체근무에 따른' 같은 근거 날짜는 뺌
+          const y = r[1] ? +r[1] : 0;
+          dates.push(ymFix(y, mo, d));
+          const rg = t.slice(re.lastIndex).match(/^\s*~\s*(\d{1,2})\s*일/);                  // 11월25일~26일
+          if (rg) for (let k = d + 1; k <= +rg[1]; k++) dates.push(ymFix(y, mo, k));
+        }
+        if (!dates.length) {                                                                 // '24~25일', '18일 금요일' (달을 안 쓴 경우: 보낸 달, 지난 날이면 다음 달)
+          const b = t.match(/(\d{1,2})\s*일?\s*~\s*(\d{1,2})\s*일/) || t.match(/(\d{1,2})\s*일/);
+          if (b) {
+            let mo = mm, y = my; if (+b[1] < md0) { mo++; if (mo > 12) { mo = 1; y++; } }
+            for (let k = +b[1]; k <= +(b[2] || b[1]); k++) dates.push(y + '-' + kkPad(mo) + '-' + kkPad(k));
+          }
+        }
+        if (!dates.length) return;
+        const H = s.shift === '야간' ? ((D.leaveH && D.leaveH.n) || 8) : ((D.leaveH && D.leaveH.d) || 8);
+        const hm = t.match(/(\d+(?:\.\d+)?)\s*시간/), half = /반차/.test(t);
+        const tentative = /(하려|가능하신|계실까요|남아)/.test(t);
+        Array.from(new Set(dates)).forEach((date) => {
+          if (out.some((x) => x.s.no === s.no && x.date === date && x.kind === kind)) return;
+          out.push({ s: s, date: date, kind: kind, d: hm || half ? 0 : 1, h: hm ? +hm[1] : half ? H / 2 : 0, raw: t, sent: m.date, tentative: tentative });
+        });
+      });
+    });
+    return out.sort((a, b) => a.date.localeCompare(b.date) || a.s.name.localeCompare(b.s.name));
+  }
+  async function kkLoadLeaves() {
+    if (!KK || !KK.leaves.length) return;
+    try {
+      const ds = KK.leaves.map((l) => l.date).sort();
+      const snap = await firebase.firestore().collection('leaveLogs').where('date', '>=', ds[0]).where('date', '<=', ds[ds.length - 1]).get();
+      KK.lvHave = snap.docs.map((d) => d.data()); KK.lvErr = false;
+    } catch (e) { KK.lvHave = null; KK.lvErr = true; console.warn('[카톡] 연차 기록을 받지 못함', e); }
+    if (view === 'kakao') renderKakao();
+  }
+  const kkLvHas = (l) => KK.lvHave && KK.lvHave.some((x) => String(x.emp) === l.s.no && x.date === l.date && x.kind === l.kind);
+  async function kkSaveLeaves() {
+    const picks = Array.from(document.querySelectorAll('#view tr[data-lv]')).filter((tr) => tr.querySelector('.lC').checked);
+    if (!picks.length) { alert('넣을 휴가를 체크해 주세요'); return; }
+    const a = picks.map((tr) => {
+      const l = KK.leaves[+tr.dataset.lv];
+      return { emp: l.s.no, kind: tr.querySelector('.lK').value, date: l.date, d: +tr.querySelector('.lD').value || 0, h: +tr.querySelector('.lH').value || 0,
+        label: '', note: '카톡 신청', ts: Date.now(), by: (D && D.me) || '관리자' };
+    });
+    if (a.some((x) => !x.d && !x.h)) { alert('일수나 시간이 0인 줄이 있어요'); return; }
+    if (!confirm(a.length + '건을 연차관리에 넣을까요?')) return;
+    try {
+      const F = firebase.firestore();
+      for (const x of a) await F.collection('leaveLogs').doc(Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).set(x);
+    } catch (e) { alert(e && e.code === 'permission-denied' ? '관리자만 저장할 수 있어요' : '저장하지 못했어요. 잠시 후 다시 눌러 주세요'); return; }
+    toast(a.length + '건을 연차관리에 넣었어요');
+    dropMonths(); load(true);                                   // 출퇴근카드에 휴가 표시가 바로 나오게 다시 받음
+    kkLoadLeaves();
+  }
+  function kkLeaveHtml() {
+    const L = KK.leaves || [];
+    let h = '<h3 style="margin:22px 0 6px">④ 휴가 신청 → 연차관리 ' + L.length + '건 <span class="sub2" style="font-weight:500">(파일 전체 · 날짜는 쉬는 날)</span></h3>';
+    if (!L.length) return h + '<div class="sub2">휴가 신청 글이 없어요</div>';
+    if (KK.lvErr) h += '<div style="color:var(--bad);margin-bottom:6px">연차관리 기록을 불러오지 못해 이미 있는지 확인하지 못했어요. 새로 고침 뒤 다시 파일을 골라 주세요.</div>';
+    else if (!KK.lvHave) h += '<div class="sub2" style="margin-bottom:6px">연차관리 기록과 맞춰 보는 중…</div>';
+    h += '<div class="sub2" style="margin-bottom:6px">이미 연차관리에 있는 것은 체크를 꺼 두었어요. 노란 줄은 "하려고 합니다·가능하신 분?"처럼 확정이 아닌 글이에요.</div>' +
+      '<table class="list"><thead><tr><th><input type="checkbox" id="lvAll"></th><th>이름</th><th>쉬는 날</th><th>종류</th><th>일수</th><th>시간</th><th>상태</th><th>카톡 내용</th></tr></thead><tbody>' +
+      L.map((l, i) => {
+        const has = kkLvHas(l), on = !has && !l.tentative && KK.lvHave;
+        return '<tr data-lv="' + i + '"' + (l.tentative ? ' style="background:#fff8e1"' : has ? ' style="opacity:.55"' : '') + '><td><input type="checkbox" class="lC"' + (on ? ' checked' : '') + '></td>' +
+          '<td><b>' + esc(l.s.name) + '</b> <span class="sub2">' + esc(l.s.shift || '') + '</span></td><td class="num">' + md(l.date) + (l.date.slice(0, 4) !== ym.slice(0, 4) ? ' <span class="sub2">' + l.date.slice(0, 4) + '</span>' : '') + '</td>' +
+          '<td><select class="lK">' + opt('use', l.kind, '연차 사용') + opt('cuse', l.kind, '대체휴가 사용') + '</select></td>' +
+          '<td><input type="number" class="lD" value="' + l.d + '" min="0" step="1" style="width:56px"></td><td><input type="number" class="lH" value="' + l.h + '" min="0" step="0.5" style="width:64px"></td>' +
+          '<td>' + (has ? '이미 있음' : l.tentative ? '<span style="color:#b26a00">확정 아님</span>' : '새로') + '</td>' +
+          '<td class="sub2" style="font-size:12px;white-space:normal;max-width:300px">' + esc(l.sent.slice(5).replace('-', '/') + ' · ' + l.raw) + '</td></tr>';
+      }).join('') + '</tbody></table><div style="margin-top:10px"><button class="btn pri" data-act="kkLeave">' + ic('plus', 16) + '체크한 휴가 연차관리에 넣기</button></div>';
+    return h;
+  }
+  function kkRows() {
+    const pb = prevBy(), all = D.recs.slice();
+    Object.keys(pb).forEach((no) => Object.keys(pb[no]).forEach((wd) => pb[no][wd].forEach((r) => all.push(r))));
+    const evs = KK.events.filter((e) => e.date.slice(0, 7) === ym), res = { add: [], diff: [], same: [], unknown: {}, future: 0 };
+    evs.forEach((e) => {
+      const s = D.staff.filter((x) => x.name === e.who)[0];
+      if (!s) { res.unknown[e.who] = 1; return; }
+      const key = s.no + '|' + e.date + '|' + e.kind + '|' + e.time;
+      const ex = all.filter((r) => String(r.no) === String(s.no) && r.type === e.kind && r.day === e.date);
+      if (ex.length) {
+        const best = ex.slice().sort((a, b) => Math.abs(kkMin(a.time) - kkMin(e.time)) - Math.abs(kkMin(b.time) - kkMin(e.time)))[0];
+        const diff = kkMin(best.time) - kkMin(e.time);
+        (Math.abs(diff) > 10 ? res.diff : res.same).push({ e: e, s: s, r: best, diff: diff });
+        return;
+      }
+      if (kkAdded.has(key)) return;
+      // 근무일: 퇴근인데 그날 앞서 출근이 없고 전날 오후에 출근했으면 전날 야간 근무의 다음날 퇴근
+      let wd = e.date, nd = false, note = '';
+      if (e.kind === '퇴근') {
+        const ins = (d, f) => all.some((r) => String(r.no) === String(s.no) && r.type === '출근' && r.day === d && f(kkMin(r.time))) ||
+                              KK.events.some((x) => x.who === e.who && x.kind === '출근' && !x.doubt && x.date === d && f(kkMin(x.time)));
+        if (ins(e.date, (m) => m < kkMin(e.time))) wd = e.date;
+        else if (ins(kkPrevDate(e.date), (m) => m >= 600)) { wd = kkPrevDate(e.date); nd = true; }
+        else if (kkMin(e.time) < 720) { wd = kkPrevDate(e.date); nd = true; note = '전날 출근 기록이 없어 전날 야간 근무의 퇴근으로 봤어요'; }
+        else note = '그날 출근 기록도 없어요 (빠진 기록에서 확인)';
+      }
+      if (kst(wd, e.time, nd) > Date.now()) { res.future++; return; }
+      res.add.push({ e: e, s: s, wd: wd, nd: nd, key: key, note: note });
+    });
+    const ord = (a, b) => (a.e.date + a.e.time).localeCompare(b.e.date + b.e.time) || a.e.who.localeCompare(b.e.who);
+    res.add.sort(ord); res.diff.sort(ord); res.same.sort(ord);
+    return res;
+  }
+  function renderKakao() {
+    $('filters').innerHTML = '';
+    const pick = '<label class="btn pri" style="cursor:pointer">' + ic('plus', 16) + '카톡 대화 파일 고르기<input type="file" id="kkFile" accept=".txt,.eml,text/plain" style="display:none"></label>';
+    const guide = '<div class="hint">PC 카톡 단톡방 → ≡ 메뉴 → 대화 내보내기로 저장한 파일(.txt 또는 .eml)을 고르세요. 위에서 고른 달(' + ym.replace('-', '년 ') + '월)의 출퇴근 보고를 찾아서, ' +
+      '<b>시스템에 없는 기록만</b> 넣을 수 있게 보여 주고, 이미 있는데 <b>카톡 시각과 10분 넘게 다른 기록</b>은 따로 보여 줘요. 휴가 신청 글은 맨 아래에서 연차관리로 넣을 수 있어요. 파일은 이 PC 안에서만 읽어요.</div>';
+    if (!D) { $('view').innerHTML = '<div class="pad">' + guide + pick + '<div class="empty">불러오는 중…</div></div>'; kkBind(); return; }
+    if (!KK) { $('view').innerHTML = '<div class="pad">' + guide + pick + '</div>'; kkBind(); return; }
+    const R = kkRows(); KK.rows = R;
+    const note = (x) => esc(x.notes.concat(x.extra ? [x.extra] : []).join(' · '));
+    let h = '<div class="pad">' + guide + pick + ' <span class="sub2">' + esc(KK.file) + ' · 이 달 카톡 출퇴근 보고 ' + (R.add.length + R.diff.length + R.same.length) + '건</span>';
+    if (Object.keys(R.unknown).length) h += '<div class="warn" style="margin-top:8px;color:var(--bad)">직원 목록에 없는 이름: ' + Object.keys(R.unknown).map(esc).join(', ') + ' (넣지 않았어요)</div>';
+    // 1) 넣을 기록
+    h += '<h3 style="margin:18px 0 6px">① 시스템에 없는 기록 ' + R.add.length + '건</h3>';
+    if (!R.add.length) h += '<div class="sub2">넣을 기록이 없어요 👍</div>';
+    else {
+      h += '<div class="sub2" style="margin-bottom:6px">시각·장소를 확인하고, 넣지 않을 줄은 체크를 끄세요. 노란 줄은 확인이 필요한 줄이라 체크를 꺼 두었어요.</div>' +
+        '<table class="list"><thead><tr><th><input type="checkbox" id="kkAll" checked></th><th>이름</th><th>찍은 날</th><th>구분</th><th>시각</th><th>근무일</th><th>장소</th><th>메모</th><th>카톡 내용</th></tr></thead><tbody>' +
+        R.add.map((x, i) => {
+          const warn = x.e.doubt || /가는 중/.test(x.e.notes.join(''));
+          return '<tr data-k="' + i + '"' + (warn ? ' style="background:#fff8e1"' : '') + '><td><input type="checkbox" class="kC"' + (warn ? '' : ' checked') + '></td>' +
+            '<td><b>' + esc(x.s.name) + '</b></td><td class="num">' + md(x.e.date) + '</td><td>' + x.e.kind + '</td>' +
+            '<td><input type="time" class="kT" value="' + x.e.time + '"><div class="sub2" style="font-size:11.5px">' + x.e.src + '</div></td>' +
+            '<td class="num">' + md(x.wd) + (x.nd ? ' <span class="sub2">(다음날 퇴근)</span>' : '') + '</td>' +
+            '<td>' + placeSel(x.e.place, 'class="kP"') + '</td>' +
+            '<td style="font-size:12.5px;white-space:normal;max-width:220px">' + esc(x.e.notes.concat(x.note ? [x.note] : []).join(' · ')) + '</td>' +
+            '<td class="sub2" style="font-size:12px;white-space:normal;max-width:260px" title="' + esc(x.e.raw) + '">' + esc(x.e.raw.length > 60 ? x.e.raw.slice(0, 60) + '…' : x.e.raw) + '</td></tr>';
+        }).join('') + '</tbody></table>' +
+        '<div style="margin-top:10px"><button class="btn pri" data-act="kkAdd">' + ic('plus', 16) + '체크한 기록 넣기</button></div>';
+    }
+    // 2) 시각이 다른 기록
+    h += '<h3 style="margin:22px 0 6px">② 카톡과 시각이 다른 기록 ' + R.diff.length + '건 <span class="sub2" style="font-weight:500">(고치지 않았어요 · 고치려면 월간 표나 출퇴근카드에서)</span></h3>';
+    if (!R.diff.length) h += '<div class="sub2">10분 넘게 다른 기록은 없어요</div>';
+    else h += '<table class="list"><thead><tr><th>이름</th><th>날짜</th><th>구분</th><th>카톡</th><th>시스템</th><th>차이</th><th>시스템 장소</th><th>카톡 내용</th></tr></thead><tbody>' +
+      R.diff.map((x) => '<tr><td><b>' + esc(x.s.name) + '</b></td><td class="num">' + md(x.e.date) + '</td><td>' + x.e.kind + '</td>' +
+        '<td class="num">' + x.e.time + ' <span class="sub2">' + x.e.src + '</span></td><td class="num">' + esc(x.r.time) + (x.r.fix ? '*' : '') + '</td>' +
+        '<td class="num" style="color:var(--bad);font-weight:700">' + (x.diff > 0 ? '시스템이 ' + x.diff + '분 늦음' : '시스템이 ' + (-x.diff) + '분 빠름') + '</td>' +
+        '<td>' + esc(x.r.place || '') + '</td><td class="sub2" style="font-size:12px;white-space:normal;max-width:260px" title="' + esc(x.e.raw) + '">' + esc(x.e.raw.length > 60 ? x.e.raw.slice(0, 60) + '…' : x.e.raw) + '</td></tr>').join('') + '</tbody></table>';
+    // 3) 맞는 기록
+    h += '<details style="margin-top:18px"><summary>③ 이미 맞게 있는 기록 ' + R.same.length + '건 (10분 안쪽 차이)</summary>' +
+      (R.same.length ? '<table class="list" style="margin-top:6px"><thead><tr><th>이름</th><th>날짜</th><th>구분</th><th>카톡</th><th>시스템</th></tr></thead><tbody>' +
+        R.same.map((x) => '<tr><td>' + esc(x.s.name) + '</td><td class="num">' + md(x.e.date) + '</td><td>' + x.e.kind + '</td><td class="num">' + x.e.time + '</td><td class="num">' + esc(x.r.time) + '</td></tr>').join('') + '</tbody></table>' : '') + '</details>';
+    if (R.future) h += '<div class="sub2" style="margin-top:8px">앞으로의 시각이라 뺀 보고 ' + R.future + '건</div>';
+    h += kkLeaveHtml();
+    $('view').innerHTML = h + '</div>';
+    kkBind();
+  }
+  function kkBind() {
+    const f = $('kkFile');
+    if (f) f.onchange = () => {
+      const file = f.files[0]; if (!file) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        if (!D) { alert('기록을 불러온 뒤에 다시 골라 주세요'); return; }
+        const msgs = kkParse(String(rd.result)), evs = kkEvents(msgs), lvs = kkLeaves(msgs);
+        if (!evs.length && !lvs.length) { alert('이 파일에서 출퇴근 보고를 찾지 못했어요.\n카톡 대화 내보내기로 저장한 파일이 맞는지 확인해 주세요.'); return; }
+        KK = { file: file.name, events: evs, leaves: lvs, lvHave: null }; kkAdded.clear(); renderKakao(); kkLoadLeaves();
+      };
+      rd.readAsText(file, 'utf-8');
+    };
+    const all = $('kkAll');
+    if (all) all.onchange = () => document.querySelectorAll('#view .kC').forEach((c) => { c.checked = all.checked; });
+    const la = $('lvAll');
+    if (la) la.onchange = () => document.querySelectorAll('#view .lC').forEach((c) => { c.checked = la.checked; });
+  }
+  function kkAddChecked() {
+    const R = KK && KK.rows; if (!R) return;
+    const picks = Array.from(document.querySelectorAll('#view tr[data-k]')).filter((tr) => tr.querySelector('.kC').checked);
+    if (!picks.length) { alert('넣을 기록을 체크해 주세요'); return; }
+    const todo = [];
+    for (const tr of picks) {
+      const x = R.add[+tr.dataset.k], time = tr.querySelector('.kT').value, place = tr.querySelector('.kP').value;
+      if (!/^\d{2}:\d{2}$/.test(time)) { alert(x.s.name + ' ' + md(x.e.date) + ' ' + x.e.kind + ': 시각을 넣어 주세요'); return; }
+      if (!place) { alert(x.s.name + ' ' + md(x.e.date) + ' ' + x.e.kind + ': 장소를 골라 주세요'); return; }
+      todo.push({ x: x, v: { type: x.e.kind, time: time, nd: x.nd, place: place } });
+    }
+    if (!confirm(todo.length + '건을 넣을까요?')) return;
+    todo.forEach((t) => { pushAdd(t.x.s.no, t.x.wd, t.v); kkAdded.add(t.x.key); });
+    render();
+    toast(todo.length + '건을 넣었어요');
   }
 
   // ── 오늘 현황: 등록 신청 승인·거절, 지금 출근 중 ──
@@ -1796,6 +2077,7 @@
     if (view === 'staff') return renderStaff();
     if (view === 'place') return renderPlace();
     if (view === 'sheet') return renderSheet();
+    if (view === 'kakao') return renderKakao();
     if (!D) return;
     if (view === 'grid') { renderGrid(); renderDrawer(); } else if (view === 'miss') renderMiss(); else renderList();
   }
@@ -1887,6 +2169,8 @@
       if (act === 'closeDrawer') { closeDrawer(); return; }
       if (act === 'undo') { const t = $('toast'); if (t._undo) { const f = t._undo; t._undo = null; t.classList.add('hidden'); f(); } return; }
       if (act === 'del') { const rec = recById(b.closest('[data-id]').dataset.id); if (rec) delRec(rec); return; }
+      if (act === 'kkAdd') { kkAddChecked(); return; }
+      if (act === 'kkLeave') { kkSaveLeaves(); return; }
       if (act === 'add' && dk) { addRec(dk.no, dk.wd, { type: $('aType').value, time: $('aTime').value, nd: $('aNd').checked, place: $('aPlace').value }); return; }
       if (act === 'goMiss') { ym = ymStr(new Date()); go('miss'); load(); return; }
       if (act === 'missAdd') { addRec(tr.dataset.no, tr.dataset.wd, { type: tr.dataset.type, time: tr.querySelector('.mT').value, nd: tr.querySelector('.mN').checked, place: tr.querySelector('.mP').value }); return; }
