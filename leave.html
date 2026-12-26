@@ -35,11 +35,11 @@ table{width:100%;border-collapse:collapse}th{font-size:14px;text-align:left;colo
 <style>.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:36px;align-items:start}.two>div{display:grid;gap:14px}@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ppl{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}.ppl span{width:100%}.ev{border-top:1px solid var(--rule);padding-top:12px;display:grid;gap:8px}.chip{padding:4px 12px}</style>
 <section id="v-cal"><div class="row b"><div class="row"><button id="cPrev" aria-label="이전 달">◀</button><h2 id="cTitle" style="min-width:150px;text-align:center"></h2><button id="cNext" aria-label="다음 달">▶</button><button id="cNow">이번 달</button></div>
 <div class="row"><fieldset class="seg" aria-label="근무형태"><label><input type="radio" name="cf" value="" checked><span>전체</span></label><label><input type="radio" name="cf" value="주간"><span>주간</span></label><label><input type="radio" name="cf" value="야간"><span>야간</span></label></fieldset><button id="cXls">엑셀로 저장</button></div></div>
-<p class="mut">이름을 누르면 대체근무자를 정할 수 있어요. 날짜 숫자 옆 ＋를 누르면 그날 휴가를 넣어요. <span class="lg u">연차</span> <span class="lg c">대체휴가</span> <span class="lg x">대체근무자 미정</span></p>
+<p class="mut">대체근무자를 정한 휴가만 달력에 보여요 (굵은 이름이 대체근무자). 누르면 바꿀 수 있고, 날짜 옆 ＋로 그날 휴가를 넣어요. <span class="lg u">연차 대신</span> <span class="lg c">대체휴가 대신</span></p>
 <div class="cal" id="calG"></div>
 <div class="two" style="margin-top:6px"><div><h2>이 달 사람별 정리</h2><table class="stack"><thead><tr><th>성명</th><th>연차</th><th>대체휴가</th><th>쉰 날</th><th>대체근무 정함</th></tr></thead><tbody id="calP"></tbody></table></div>
 <div><h2>대체근무 한 사람</h2><table class="stack"><thead><tr><th>성명</th><th>대체근무</th><th>날짜</th></tr></thead><tbody id="calS"></tbody></table>
-<h2 style="margin-top:18px">대체근무자 미정 <span id="calXn" class="mut"></span></h2><div id="calX" style="display:grid;gap:6px"></div></div></div></section>
+<h2 style="margin-top:18px">대체근무자를 안 정한 휴가 <span id="calXn" class="mut"></span></h2><p class="mut">달력에는 안 보여요. 눌러서 대체근무자를 정하면 달력에 나와요.</p><div id="calX" style="display:grid;gap:6px"></div></div></div></section>
 
 <section id="v-comp"><div class="two"><div><h2>참석자 대체휴가 등록</h2>
 <fieldset class="seg" id="evs" aria-label="행사"><label><input type="radio" name="ev" id="ev0" value="사례회의" checked><span>사례회의</span></label><label><input type="radio" name="ev" id="ev1" value="전체회식"><span>전체회식</span></label><label><input type="radio" name="ev" id="ev2" value="기타"><span>기타</span></label></fieldset>
@@ -76,7 +76,7 @@ table{width:100%;border-collapse:collapse}th{font-size:14px;text-align:left;colo
 <dialog id="dF" aria-labelledby="fT"><form id="fF"><h2 id="fT">휴가 입력</h2><label class="f">직원<select id="fE"></select></label>
 <fieldset class="seg" aria-label="종류"><label><input type="radio" name="fk" id="fk0" value="use"><span>연차 사용</span></label><label><input type="radio" name="fk" id="fk1" value="cuse"><span>대체휴가 사용</span></label><label><input type="radio" name="fk" id="fk2" value="comp"><span>대체휴가 발생</span></label><label><input type="radio" name="fk" id="fk3" value="adj"><span>연차 조정</span></label></fieldset>
 <div class="row" id="quick"></div><div class="figs"><label class="f">날짜<input type="date" id="fDate" required></label><label class="f">일수<input type="number" id="fD" step="1"></label><label class="f">시간<input type="number" id="fH" step="0.5"></label></div>
-<label class="row" id="fWkL" hidden><input type="checkbox" id="fWk" style="min-height:20px;width:20px">토·일 빼고 이어서 쉬기</label><label class="f">메모 (선택)<input id="fN" maxlength="60"></label><p class="pv" id="fP" aria-live="polite"></p><div class="row" style="justify-content:end"><button type="button" data-close>닫기</button><button class="go">저장</button></div></form></dialog>
+<label class="row" id="fWkL" hidden><input type="checkbox" id="fWk" style="min-height:20px;width:20px">토·일 빼고 이어서 쉬기</label><label class="f" id="fSubL">대체근무자 (선택 · 정하면 달력에 보여요)<select id="fSub"></select></label><label class="f">메모 (선택)<input id="fN" maxlength="60"></label><p class="pv" id="fP" aria-live="polite"></p><div class="row" style="justify-content:end"><button type="button" data-close>닫기</button><button class="go">저장</button></div></form></dialog>
 <dialog id="dP" aria-labelledby="pT"><div id="pB"></div></dialog>
 <dialog id="dE" aria-labelledby="eT"><form id="eF"><h2 id="eT">직원</h2><div class="g2"><label class="f">입사일<input type="date" id="eH" required></label><label class="f">퇴사일 (있으면)<input type="date" id="eL"></label></div><p class="neg" id="eErr"></p><div class="row" style="justify-content:end"><button type="button" data-close>닫기</button><button class="go">저장</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button>되돌리기</button></div>
@@ -165,8 +165,16 @@ function next(e,c){if(e.leave)return['-','퇴사일 등록됨'];if(c.pre)return[
   if(!c.y&&c.m<11&&cfg.first!=='once')return[dot(addM(e.hire,c.m+1)),'1일'];return[dot(addM(e.hire,12*(c.y+1))),cfg.table[Math.min(c.y+1,cfg.table.length-1)]+'일']}
 function draw(){status();cal();comp();log();staff();if($('dP').open)personView();if($('dF').open)pv()}
 
+
+// 휴가 입력 창의 대체근무자 고르기: 같은 근무형태가 위로, 그날 휴가인 사람은 아래로
+function subOpts(sel,emp,date,cur,skipId){const e=byId(emp);if(!e){sel.innerHTML='<option value="">미정</option>';return}
+  const busy=new Set(logs.filter(x=>(x.kind==='use'||x.kind==='cuse')&&x.label!=='기존 사용분'&&x.date===date&&x.id!==skipId).map(x=>x.emp));
+  const cand=active().filter(x=>x.id!==emp).sort((a,b)=>(busy.has(a.id)-busy.has(b.id))||((a.shift===e.shift?0:1)-(b.shift===e.shift?0:1))||a.name.localeCompare(b.name));
+  sel.innerHTML='<option value="">미정 (달력에 안 보임)</option><option value="none">필요 없음 (이용인 귀가 등)</option>'+cand.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.shift)})${busy.has(x.id)?' · 이날 휴가':''}</option>`).join('');
+  sel.value=cur||''}
+function fSubSync(keep){const k=radio('fk'),v=keep?$('fSub').value:'';$('fSubL').hidden=!(k==='use'||k==='cuse');subOpts($('fSub'),$('fE').value,$('fDate').value,v)}
 function openForm(id){const L=active();$('fE').innerHTML=(byId(id)&&!L.includes(byId(id))?[byId(id),...L]:L).map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.shift)})</option>`).join('');
-  if(!$('fE').options.length)return toast('먼저 입사일을 넣어 주세요');if(id)$('fE').value=id;$('fk0').checked=true;$('fDate').value=now();$('fD').value=1;$('fH').value=0;$('fN').value='';$('fWk').checked=byId($('fE').value).shift!=='야간';quick();pv();$('dF').showModal()}
+  if(!$('fE').options.length)return toast('먼저 입사일을 넣어 주세요');if(id)$('fE').value=id;$('fk0').checked=true;$('fDate').value=now();$('fD').value=1;$('fH').value=0;$('fN').value='';$('fWk').checked=byId($('fE').value).shift!=='야간';quick();fSubSync();pv();$('dF').showModal()}
 function quick(){const k=radio('fk'),H=HD(byId($('fE').value),cfg);const a=k==='comp'?[['사례회의',0,cfg.meet],['전체회식',0,cfg.dinner]]:[['1일',1,0],['반차',0,H/2],['1시간',0,1],['2시간',0,2],['3시간',0,3]];
   $('quick').innerHTML=k==='adj'?'<small>연차를 더하면 그대로, 빼려면 앞에 -를 붙여 주세요.</small>':a.map(([n,d,h])=>`<button type="button" data-q="${d},${h}" data-n="${k==='comp'?n:''}">${n}${k==='comp'?` ${h}시간`:''}</button>`).join('');$('fD').min=$('fH').min=k==='adj'?'':0}
 const draft=()=>({emp:$('fE').value,kind:radio('fk'),date:$('fDate').value,d:+$('fD').value||0,h:+$('fH').value||0,label:'',note:$('fN').value.trim()});
@@ -183,14 +191,15 @@ function pv1(l){const e=byId(l.emp),p=$('fP');p.classList.remove('neg');if(!e||!
   if(!cp&&l.date>c.cur.end)return p.textContent=`다음 연차기간(${addM(e.hire,12*(c.y+1))}부터)에서 계산되는 날짜예요. 지금 남은 연차에는 영향이 없어요.`;
   const past=!cp&&c.periods.find(x=>l.date>=x.start&&l.date<=x.end),v=cp?c.cleft:past.left;
   p.textContent=`저장하면 ${past&&past!==c.cur?`지난 기간(${past.start}~)의 `:''}남은 ${cp?'대체휴가':'연차'}: ${fmt(v,c.H)} (총 ${r2(v)}시간)${v<0?' · 남은 것보다 많아요':''}`;p.classList.toggle('neg',v<0)}
-$('fF').oninput=e=>{if(e.target.name==='fk'){if(radio('fk')!=='use'){$('fD').value=0;$('fH').value=radio('fk')==='comp'?cfg.meet:0}else{$('fD').value=1;$('fH').value=0}quick()}if(e.target.id==='fE'){quick();$('fWk').checked=byId($('fE').value).shift!=='야간'}pv()};
+$('fF').oninput=e=>{if(e.target.name==='fk'){if(radio('fk')!=='use'){$('fD').value=0;$('fH').value=radio('fk')==='comp'?cfg.meet:0}else{$('fD').value=1;$('fH').value=0}quick()}if(e.target.id==='fE'){quick();$('fWk').checked=byId($('fE').value).shift!=='야간'}if(e.target.name==='fk'||e.target.id==='fE'||e.target.id==='fDate')fSubSync(e.target.id==='fDate');pv()};
 $('quick').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const[d,h]=b.dataset.q.split(',');$('fD').value=d;$('fH').value=h;if(b.dataset.n)$('fN').value=b.dataset.n;pv()};
 $('fF').onsubmit=async e=>{e.preventDefault();const l=draft(),p=byId(l.emp);if(!p||l.date<p.hire)return pv();
   if(!hrs(l,HD(p,cfg))||(l.kind!=='adj'&&(l.d<0||l.h<0))){$('fP').classList.add('neg');return $('fP').textContent='일수나 시간을 넣어 주세요.'}
   if(l.kind==='comp'&&['사례회의','전체회식'].includes(l.note)){l.label=l.note;l.note=''}
   if(l.d%1&&multi(l)){$('fP').classList.add('neg');return $('fP').textContent='일수는 1, 2, 3처럼 넣고 나머지는 시간 칸에 넣어 주세요.'}
   if(l.d>60)return toast('한 번에 60일까지 넣을 수 있어요');
-  const a=split(l).map(x=>({...x,id:newId(),ts:Date.now(),by:me}));
+  const sub=(l.kind==='use'||l.kind==='cuse')?$('fSub').value:'';
+  const a=split(l).map(x=>({...x,id:newId(),ts:Date.now(),by:me,...(sub?{sub}:{})}));
   if(await run(()=>putLogs(a))){$('dF').close();toast(`${p.name} · ${KN[l.kind]} ${fmt(hrs(l,HD(p,cfg)),HD(p,cfg))} 저장했어요`,async()=>{for(const x of a)await db.doc('leaveLogs/'+x.id).delete()})}};
 
 const evH=()=>{const v=radio('ev');$('cH').value=v==='전체회식'?cfg.dinner:v==='사례회의'?cfg.meet:1;cnt()};
@@ -247,12 +256,12 @@ function cal(){
   const [Y,M]=calM.split('-').map(Number),last=new Date(Date.UTC(Y,M,0)).getUTCDate(),first=new Date(Date.UTC(Y,M-1,1)).getUTCDay(),f=radio('cf'),t=now();
   $('cTitle').textContent=`${Y}년 ${M}월`;
   const L=logs.filter(l=>leaveDay(l)&&l.date.slice(0,7)===calM&&(!f||byId(l.emp).shift===f)).sort((a,b)=>byId(a.emp).name.localeCompare(byId(b.emp).name));
-  const by={};L.forEach(l=>(by[l.date]??=[]).push(l));
+  const by={};L.filter(l=>l.sub&&l.sub!=='none').forEach(l=>(by[l.date]??=[]).push(l));   // 달력에는 대체근무자를 정한 휴가만
   let h='일월화수목금토'.split('').map((w,i)=>`<div class="hd ${i===0?'su':i===6?'sa':''}">${w}</div>`).join('');
   for(let i=0;i<first;i++)h+='<div class="out"></div>';
   for(let d=1;d<=last;d++){const ds=iso(Y,M,d),w=(first+d-1)%7;
     h+=`<div class="${w===0?'su':w===6?'sa':''}${ds===t?' td':''}"><div class="dt"><span class="dn">${d}</span><button class="pl" data-cadd="${ds}" aria-label="${M}월 ${d}일 휴가 넣기">＋</button></div>`+
-      (by[ds]||[]).map(l=>{const e=byId(l.emp),sn=subName(l);return`<button class="lv ${l.kind==='use'?'u':'c'}${sn?'':' x'}" data-sub="${esc(l.id)}"><b>${esc(e.name)}</b> ${l.kind==='use'?'연차':'대휴'} ${amt(l)}<small>${sn?(l.sub==='none'?'대체 필요 없음':'→ 대체 '+esc(sn)):'<span class="xs">대체 미정</span>'}</small></button>`}).join('')+'</div>'}
+      (by[ds]||[]).map(l=>{const e=byId(l.emp);return`<button class="lv ${l.kind==='use'?'u':'c'}" data-sub="${esc(l.id)}"><b>${esc(subName(l))}</b> 대체근무<small>${esc(e.name)} ${l.kind==='use'?'연차':'대휴'} ${amt(l)} 대신</small></button>`}).join('')+'</div>'}
   for(let i=(first+last)%7;i&&i<7;i++)h+='<div class="out"></div>';
   $('calG').innerHTML=h;
   // 사람별
@@ -261,14 +270,11 @@ function cal(){
   // 대체근무 한 사람
   const S={};L.forEach(l=>{if(l.sub&&l.sub!=='none'){const s=S[l.sub]??={n:subName(l),a:[]};s.a.push(`${+l.date.slice(8)}일(${byId(l.emp).name})`)}});
   $('calS').innerHTML=Object.values(S).sort((a,b)=>b.a.length-a.a.length).map(s=>`<tr><td data-l="성명"><b>${esc(s.n)}</b></td><td data-l="대체근무">${s.a.length}번</td><td data-l="날짜">${esc(s.a.join(', '))}</td></tr>`).join('')||'<tr><td colspan="3" data-l="">아직 정한 대체근무가 없어요.</td></tr>';
-  const X=L.filter(l=>!l.sub).sort((a,b)=>a.date.localeCompare(b.date));$('calXn').textContent=X.length?X.length+'건':'';
-  $('calX').innerHTML=X.map(l=>`<button class="lv ${l.kind==='use'?'u':'c'} x" data-sub="${esc(l.id)}">${wday(l.date)} <b>${esc(byId(l.emp).name)}</b> ${l.kind==='use'?'연차':'대휴'} ${amt(l)}</button>`).join('')||'<small>모두 정했어요 👍</small>'}
+  const X=L.filter(l=>!l.sub||l.sub==='none').sort((a,b)=>a.date.localeCompare(b.date));$('calXn').textContent=X.length?X.length+'건':'';
+  $('calX').innerHTML=X.map(l=>`<button class="lv ${l.kind==='use'?'u':'c'} x" data-sub="${esc(l.id)}">${wday(l.date)} <b>${esc(byId(l.emp).name)}</b> ${l.kind==='use'?'연차':'대휴'} ${amt(l)}${l.sub==='none'?' · 필요 없음':''}</button>`).join('')||'<small>모두 정했어요 👍</small>'}
 function openSub(id){const l=logs.find(x=>x.id===id);if(!l)return;subEdit=id;const e=byId(l.emp);
   $('sInfo').textContent=`${wday(l.date)} · ${e.name} (${e.shift}) · ${KN[l.kind]} ${amt(l)}${l.note?' · '+l.note:''}`;
-  const busy=new Set(logs.filter(x=>leaveDay(x)&&x.date===l.date&&x.id!==id).map(x=>x.emp));   // 같은 날 쉬는 사람은 뒤로
-  const cand=active().filter(x=>x.id!==l.emp).sort((a,b)=>(busy.has(a.id)-busy.has(b.id))||((a.shift===e.shift?0:1)-(b.shift===e.shift?0:1))||a.name.localeCompare(b.name));
-  $('sSub').innerHTML='<option value="">미정</option><option value="none">필요 없음 (이용인 귀가 등)</option>'+cand.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.shift)})${busy.has(x.id)?' · 이날 휴가':''}</option>`).join('');
-  $('sSub').value=l.sub||'';$('sNote').value=l.subNote||'';$('dS').showModal()}
+  subOpts($('sSub'),l.emp,l.date,l.sub||'',id);$('sNote').value=l.subNote||'';$('dS').showModal()}
 $('sF').onsubmit=async e=>{e.preventDefault();const l=logs.find(x=>x.id===subEdit);if(!l)return;const o={...l},n={...l,sub:$('sSub').value,subNote:$('sNote').value.trim()};
   if(await run(()=>putLogs([n]))){$('dS').close();toast(n.sub?`${byId(l.emp).name} ${wday(l.date)} 대체근무: ${subName(n)}`:'대체근무자를 미정으로 바꿨어요',()=>putLogs([o]))}};
 $('sDel').onclick=()=>{const l=logs.find(x=>x.id===subEdit);if(l&&confirm(`${byId(l.emp).name} ${wday(l.date)} ${KN[l.kind]} 기록을 지울까요?`)){$('dS').close();delLogs([l])}};
