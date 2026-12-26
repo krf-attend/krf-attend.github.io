@@ -888,7 +888,7 @@
     return Math.max(end, dayStart + (24 + NIGHT_UNTIL_H) * 3600 * 1000);
   }
   const API_URL = 'https://script.google.com/macros/s/AKfycbz2JDvgmLBp1pYNwQiugaEPmIAR8C9f4fESfAICl5dmrbfS3RxNDce04pqRSEsf8q09/exec';
-  const VER = '2026-12-26 20:55';
+  const VER = '2026-12-26 22:45';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
@@ -1258,14 +1258,45 @@
     } else if (c.needIn) g = { type: '출근', time: c.outs[0].day !== dk.wd ? '17:00' : '09:00', nd: false };
     const mine = D.recs.filter((r) => r.no === dk.no && r.place);
     const gp = items.length ? items[items.length - 1].place : (mine.length ? mine[mine.length - 1].place : '');
-    h += '<div class="addbox" id="addBox"><b>기록 넣기</b><div class="row"><select id="aType">' + opt('출근', g.type) + opt('퇴근', g.type) + '</select>' +
+    h += '<div class="addbox" id="addBox"><b>기록 넣기</b><div class="row"><select id="aType">' + opt('출근', g.type) + opt('퇴근', g.type) + opt('연차', g.type, '연차 (휴가)') + opt('대체휴가', g.type, '대체휴가 (휴가)') + '</select><span id="aRec" class="row" style="gap:8px">' +
       '<input type="time" id="aTime" value="' + g.time + '"><label><input type="checkbox" id="aNd"' + (g.nd ? ' checked' : '') + '> 다음날</label>' +
-      placeSel(D.places.indexOf(gp) >= 0 ? gp : '', 'id="aPlace"') + '</div><button class="btn pri" data-act="add">' + ic('plus', 16) + '넣기</button></div>';
+      placeSel(D.places.indexOf(gp) >= 0 ? gp : '', 'id="aPlace"') + '</span>' + leaveAddHtml(stf) + '</div><button class="btn pri" data-act="add">' + ic('plus', 16) + '넣기</button></div>';
     box.innerHTML = h;
     box.classList.remove('hidden');
+    leaveAddSync();
   }
 
 
+
+  // ── 옆 칸 '기록 넣기'에서 휴가(연차·대체휴가) 넣기 → 연차관리에 바로 저장 ──
+  function leaveAddHtml(stf) {
+    const H = leaveDayH(stf ? stf.shift : '');
+    const others = (D.staff || []).filter((x) => String(x.no) !== String(dk.no) && x.name).sort((a, b) => ((a.shift === (stf && stf.shift)) ? 0 : 1) - ((b.shift === (stf && stf.shift)) ? 0 : 1) || a.name.localeCompare(b.name));
+    return '<span id="aLv" class="row" style="gap:8px;display:none"><select id="aAmt">' + opt('1', '1', '하루 (' + H + '시간)') + opt('half', '1', '반차 (' + (H / 2) + '시간)') + opt('h', '1', '시간으로') + '</select>' +
+      '<input type="number" id="aHrs" min="0.5" step="0.5" value="1" style="width:64px;display:none" title="시간"><span id="aHrsU" style="display:none">시간</span>' +
+      '<select id="aSub" title="대체근무자 (선택)"><option value="">대체근무자 미정</option><option value="none">대체 필요 없음</option>' + others.map((x) => '<option value="' + esc(x.no) + '">대체: ' + esc(x.name) + (x.shift ? ' (' + esc(x.shift) + ')' : '') + '</option>').join('') + '</select></span>';
+  }
+  function leaveAddSync() {
+    const t = $('aType'); if (!t) return;
+    const lv = t.value === '연차' || t.value === '대체휴가';
+    $('aRec').style.display = lv ? 'none' : ''; $('aLv').style.display = lv ? '' : 'none';
+    const hs = $('aAmt').value === 'h'; $('aHrs').style.display = hs ? '' : 'none'; $('aHrsU').style.display = hs ? '' : 'none';
+  }
+  async function addLeave(no, wd) {
+    const stf = (D.staff || []).filter((x) => String(x.no) === String(no))[0], H = leaveDayH(stf ? stf.shift : '');
+    const kind = $('aType').value === '연차' ? 'use' : 'cuse', amt = $('aAmt').value;
+    const d = amt === '1' ? 1 : 0, h = amt === 'half' ? H / 2 : amt === 'h' ? Number($('aHrs').value) : 0;
+    if (amt === 'h' && !(h > 0)) { alert('몇 시간인지 넣어 주세요'); return; }
+    if (amt === 'h' && h > H) { alert('하루(' + H + '시간)보다 길면 ‘하루’로 골라 주세요'); return; }
+    const same = leaveOf(no, wd, H).filter((x) => x.kind === (kind === 'use' ? '연차' : '대체휴가'));
+    if (same.length && !confirm(md(wd) + '에 이미 ' + same[0].kind + '가 있어요. 하나 더 넣을까요?')) return;
+    const doc = { emp: String(no), kind: kind, date: wd, d: d, h: h, label: '', note: '월간표에서 입력', ts: Date.now(), by: (D && D.me) || '관리자' };
+    const sub = $('aSub').value; if (sub) doc.sub = sub;
+    try { await firebase.firestore().collection('leaveLogs').doc(Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).set(doc); }
+    catch (e) { alert(e && e.code === 'permission-denied' ? '관리자만 저장할 수 있어요' : '저장하지 못했어요. 잠시 후 다시 눌러 주세요'); return; }
+    toast((stf ? stf.name + ' ' : '') + md(wd) + ' ' + (kind === 'use' ? '연차' : '대체휴가') + ' ' + (d ? '하루' : amt === 'half' ? '반차' : h + '시간') + ' → 연차관리에 넣었어요');
+    dropMonths(); load(true);                                     // 출퇴근카드·옆 칸에 휴가 표시가 바로 나오게 다시 받음
+  }
   // ── 연장(대타) 근무 → 연차관리 '대체휴가 발생' (시간 단위, 분은 버림) ──
   function extShifts(items, insD, spD) {
     const outs = items.filter((r) => r.type === '퇴근').sort((a, b) => a.at - b.at);
@@ -2225,6 +2256,7 @@
       if (act === 'del') { const rec = recById(b.closest('[data-id]').dataset.id); if (rec) delRec(rec); return; }
       if (act === 'kkAdd') { kkAddChecked(); return; }
       if (act === 'kkLeave') { kkSaveLeaves(); return; }
+      if (act === 'add' && dk && ($('aType').value === '연차' || $('aType').value === '대체휴가')) { addLeave(dk.no, dk.wd); return; }
       if (act === 'add' && dk) { addRec(dk.no, dk.wd, { type: $('aType').value, time: $('aTime').value, nd: $('aNd').checked, place: $('aPlace').value }); return; }
       if (act === 'goMiss') { ym = ymStr(new Date()); go('miss'); load(); return; }
       if (act === 'missAdd') { addRec(tr.dataset.no, tr.dataset.wd, { type: tr.dataset.type, time: tr.querySelector('.mT').value, nd: tr.querySelector('.mN').checked, place: tr.querySelector('.mP').value }); return; }
@@ -2331,6 +2363,7 @@
   });
   document.addEventListener('change', async (ev) => {
     const t = ev.target;
+    if (t.id === 'aType' || t.id === 'aAmt') { leaveAddSync(); return; }
     if (t.id === 'staffAll') { staffAll = t.checked; renderStaff(); return; }
     if (t.id === 'shPlace') { shPlace = t.value; store.set('shPlace', shPlace); renderSheet(); loadSheet(); return; }
     if (t.id === 'shOnly') { shOnly = t.checked; store.set('shOnly', shOnly ? '1' : '0'); renderSheet(); return; }
