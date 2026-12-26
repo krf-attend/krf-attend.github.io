@@ -70,3 +70,5 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .share{display:grid;gap:.7rem;margin:.8rem 0}.share .row{flex-wrap:nowrap}.share .b{flex:none}.share .sub{word-break:break-all}
 .gate.card{padding:1.4rem 1.3rem}@media(max-width:760px){.gate.card{margin:5vh .8rem}}
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.5rem;margin-top:.6rem}.pick .b{min-height:52px;font-size:1.05rem;font-weight:700}
+
+body .rod{pointer-events:none}
