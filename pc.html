@@ -167,7 +167,7 @@
   .kt .nd { font-size:10px; font-weight:500; color:#8b95a1; }
   .kt .pl { font-size:11.5px; color:#6b7684; text-overflow:ellipsis; }
   .kt .rm { color:#4e5968; }
-  .kt .lv { color:#1b64da; font-weight:700; } .kt .lv.c { color:#7b3fb5; }
+  .kt .lv { color:#1b64da; font-weight:700; } .kt .lv.c { color:#7b3fb5; } .kt .lv.s { color:#0b7a43; }
   .kt .rm.bad { color:#e5383b; font-size:12px; }
   @media print {
     .kcards { display:block; } .kcard { border:none; border-radius:0; padding:0; margin:0 auto; page-break-after:always; break-after:page; width:180mm; }
@@ -774,14 +774,18 @@
       type: d.type, place: d.place || '', how: d.how || '', nogps: d.lat == null && !/관리자 추가/.test(d.how || ''), fix: !!d.fix, cls: d.cls || '' }));
     const staff = (await allStaff()).map((e) => ({ no: String(e.no), name: e.name, dept: e.dept, shift: e.shift || '', status: e.status }));
     // 연차관리에서 넣은 그 달 연차·대체휴가 사용 (출퇴근카드에 표시). 못 받아도 출퇴근 기록은 그대로 보여 줌
-    let leaves = [], leaveErr = false, leaveH = { d: 8, n: 8 };
+    let leaves = [], subs = [], leaveErr = false, leaveH = { d: 8, n: 8 };
     try {
       const got = await Promise.all([db.collection('leaveLogs').where('date', '>=', p.month + '-01').where('date', '<=', p.month + '-31').get(), getDoc('leaveCfg/main')]);
-      leaves = docs(got[0]).filter((l) => (l.kind === 'use' || l.kind === 'cuse') && l.label !== '기존 사용분')   // 프로그램 쓰기 전 사용분은 쉰 날짜가 아님
+      const lvAll = docs(got[0]);
+      // 연차관리 달력에서 정한 대체근무자 → 그 사람 출퇴근카드에 '대체근무' 표시
+      subs = lvAll.filter((l) => (l.kind === 'use' || l.kind === 'cuse') && l.label !== '기존 사용분' && l.sub && l.sub !== 'none')
+        .map((l) => ({ no: String(l.sub), wd: l.date, forNo: String(l.emp), memo: l.subNote || '' }));
+      leaves = lvAll.filter((l) => (l.kind === 'use' || l.kind === 'cuse') && l.label !== '기존 사용분')   // 프로그램 쓰기 전 사용분은 쉰 날짜가 아님
         .map((l) => ({ no: String(l.emp), wd: l.date, kind: l.kind === 'use' ? '연차' : '대체휴가', d: Number(l.d) || 0, h: Number(l.h) || 0 }));
       if (got[1]) leaveH = { d: Number(got[1].dayH) || 8, n: Number(got[1].nightH) || 8 };
     } catch (e) { leaveErr = true; console.warn('[DB] 연차 기록을 받지 못함', e); }
-    return { ok: true, month: p.month, recs: recs, staff: staff, places: await placeChoices(), me: myName(), leaves: leaves, leaveErr: leaveErr, leaveH: leaveH };
+    return { ok: true, month: p.month, recs: recs, staff: staff, places: await placeChoices(), me: myName(), leaves: leaves, subs: subs, leaveErr: leaveErr, leaveH: leaveH };
   };
 
   /** PC: 그 달(근무일 기준) 수정 이력. 지운 기록 중 아직 되살리지 않은 것은 can=true (log에 기록 번호) */
@@ -884,7 +888,7 @@
     return Math.max(end, dayStart + (24 + NIGHT_UNTIL_H) * 3600 * 1000);
   }
   const API_URL = 'https://script.google.com/macros/s/AKfycbz2JDvgmLBp1pYNwQiugaEPmIAR8C9f4fESfAICl5dmrbfS3RxNDce04pqRSEsf8q09/exec';
-  const VER = '2026-12-26 19:50';
+  const VER = '2026-12-26 20:05';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
@@ -1978,6 +1982,10 @@
     ((D && D.leaves) || []).forEach((l) => { if (l.no === String(no) && (!wd || l.wd === wd)) t[l.kind] = (t[l.kind] || 0) + l.d * H + l.h; });
     return Object.keys(t).sort().reverse().map((k) => ({ kind: k, h: t[k] })).filter((x) => x.h > 0);
   }
+  /** 그날 이 사람이 대신 근무한 휴가자 이름들 (연차관리 달력에서 정한 대체근무) */
+  function subOf(no, wd) {
+    return ((D && D.subs) || []).filter((x) => x.no === String(no) && (!wd || x.wd === wd)).map((x) => ({ name: nameOf(x.forNo) || x.forNo, memo: x.memo, wd: x.wd }));
+  }
   /** 시간 연차를 쓴 날: 쓴 시간만큼 지각·조퇴에서 뺌 (주간은 점심 12~13시도 빼고 셈) */
   function leaveExcuse(c, wd, shift, h, H) {
     if (h >= H) { c.late = 0; c.early = 0; return; }
@@ -2007,6 +2015,7 @@
       const c = own.length ? cardDay(sp, wd, by[prevWd0] || pby[prevWd0] || [], carried, ownIns, shift) : null;
       const lv = leaveOf(s.no, wd, LH), lvH = lv.reduce((t, x) => t + x.h, 0);
       const lvTxt = lv.map((x) => '<b class="lv' + (x.kind === '연차' ? '' : ' c') + '">' + x.kind + (x.h === LH ? '' : ' ' + leaveText(x.h, LH)) + '</b>').join(' · ');
+      const sb = subOf(s.no, wd), sbTxt = sb.length ? '<b class="lv s">대체근무 (' + sb.map((x) => esc(x.name)).join(', ') + ' 대신)</b>' : '';
       if (c && lvH) leaveExcuse(c, wd, shift, lvH, LH);
       if (c) { work++; if (c.late) { lateN++; lateM += c.late; } if (c.early) { earlyN++; earlyM += c.early; } }
       // 퇴근은 찍은 날짜 줄에 보여 줌 (다음날 아침 퇴근은 다음 줄로, 달 마지막 날 근무의 퇴근은 다음 달 카드 1일 줄로)
@@ -2024,10 +2033,11 @@
       // 연차 표시 자리: 출퇴근 칸이 비었으면 거기, 아니면 연장 칸, 둘 다 차 있으면 날짜 칸
       const lvAt = !lvTxt ? '' : !in1 && !out1 && !(rm && c) ? 'reg' : !in2 && !out2 ? 'ext' : 'day';
       const pl = (r) => '<td class="pl">' + (r ? esc(r.place || '') : '') + '</td>';
-      rows += '<tr data-wd="' + (!own.length && carried.length && prevWd ? prevWd0 : wd) + '"' + (w === 0 || w === 6 ? ' class="we"' : '') + '><td class="' + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') + '">' + String(d).padStart(2, '0') + ' ' + WEEK[w] + (lvAt === 'day' ? '<br>' + lvTxt : '') + '</td>' +
+      rows += '<tr data-wd="' + (!own.length && carried.length && prevWd ? prevWd0 : wd) + '"' + (w === 0 || w === 6 ? ' class="we"' : '') + '><td class="' + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') + '">' + String(d).padStart(2, '0') + ' ' + WEEK[w] + (lvAt === 'day' ? '<br>' + lvTxt : '') + (sbTxt ? '<br>' + sbTxt : '') + '</td>' +
         (lvAt === 'reg' ? '<td colspan="4">' + lvTxt + '</td>' : '<td>' + tm(in1, 'ti') + '</td>' + pl(in1) + '<td>' + tm(out1, 'to') + '</td>' + pl(out1)) +
         (rm || lvAt === 'ext' ? '<td colspan="4" class="rm' + (rm ? ' bad' : '') + '">' + [rm, lvAt === 'ext' ? lvTxt : ''].filter(Boolean).join(' · ') + '</td>' : '<td>' + tm(in2, 'ti') + '</td>' + pl(in2) + '<td>' + tm(out2, 'to') + '</td>' + pl(out2)) + '</tr>';
     }
+    const sbN = subOf(s.no, '').length;
     const lvSum = leaveOf(s.no, '', LH).map((x) => x.kind + ' ' + leaveText(x.h, LH)).join(' · ');
     return '<div class="kcard"><h1>출퇴근카드</h1>' +
       '<div class="kd">출근 일자<span>' + range + '</span></div>' +
@@ -2037,7 +2047,7 @@
       '<tr><td class="lb" rowspan="2">결근(일)</td><td class="lb" rowspan="2" colspan="2">출근(일)</td><td class="lb" rowspan="2" colspan="2">연장(시)</td><td class="lb" colspan="2">지각</td><td class="lb" colspan="2">조퇴</td></tr>' +
       '<tr><td class="lb">(회)</td><td class="lb">(분)</td><td class="lb">(회)</td><td class="lb">(분)</td></tr>' +
       '<tr><td></td><td colspan="2">' + (work || '') + '</td><td colspan="2"></td><td>' + (lateN || '') + '</td><td>' + (lateM || '') + '</td><td>' + (earlyN || '') + '</td><td>' + (earlyM || '') + '</td></tr>' +
-      '<tr><td colspan="9" class="note">근무 기준 · 주간 09:00-18:00 · 야간 17:00-09:00' + (lvSum ? ' <b class="lv" style="margin-left:14px">이달 사용: ' + lvSum + '</b>' : '') + '</td></tr>' +
+      '<tr><td colspan="9" class="note">근무 기준 · 주간 09:00-18:00 · 야간 17:00-09:00' + (lvSum ? ' <b class="lv" style="margin-left:14px">이달 사용: ' + lvSum + '</b>' : '') + (sbN ? ' <b class="lv s" style="margin-left:14px">대체근무 ' + sbN + '회</b>' : '') + '</td></tr>' +
       '<tr><td colspan="9" class="ttl">출퇴근기록표</td></tr>' +
       '<tr><td class="lb" rowspan="2">일자/주</td><td class="lb" colspan="4">출퇴근</td><td class="lb" colspan="4">연장</td></tr>' +
       '<tr><td class="lb">출근</td><td class="lb">장소</td><td class="lb">퇴근</td><td class="lb">장소</td><td class="lb">출근</td><td class="lb">장소</td><td class="lb">퇴근</td><td class="lb">장소</td></tr>' +

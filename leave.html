@@ -22,7 +22,7 @@ table{width:100%;border-collapse:collapse}th{font-size:14px;text-align:left;colo
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>nav{display:flex;gap:6px;overflow-x:auto;padding-block:14px 0}nav a{flex:none;color:var(--mut);text-decoration:none;padding:8px 14px;border-radius:9px;font-weight:600}nav a[aria-current]{background:var(--pale);color:#1b64da}#today{margin-left:auto;align-self:center;color:var(--mut);font-size:13.5px}main{padding-block:16px 90px}section{display:grid;gap:16px}#msg{background:var(--pale);padding:10px 14px;margin-bottom:14px;border-radius:9px}</style>
-<nav class="w" aria-label="연차관리 화면"><a href="#status">현황</a><a href="#comp">대체휴가 등록</a><a href="#log">전체 기록</a><a href="#staff">입사일·설정</a><span id="today"></span></nav>
+<nav class="w" aria-label="연차관리 화면"><a href="#status">현황</a><a href="#cal">달력</a><a href="#comp">대체휴가 등록</a><a href="#log">전체 기록</a><a href="#staff">입사일·설정</a><span id="today"></span></nav>
 <main class="w"><p id="msg" role="status">자료를 불러오는 중이에요…</p>
 
 <div id="body"><section id="v-status"><div class="row b"><div class="row">
@@ -33,6 +33,14 @@ table{width:100%;border-collapse:collapse}th{font-size:14px;text-align:left;colo
 <p class="mut">이름을 누르면 개인별 내역을 보고 지울 수 있어요. 미리 넣어 둔 예정 휴가도 이번 연차기간 안이면 사용으로 빠집니다.</p></section>
 
 <style>.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:36px;align-items:start}.two>div{display:grid;gap:14px}@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ppl{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}.ppl span{width:100%}.ev{border-top:1px solid var(--rule);padding-top:12px;display:grid;gap:8px}.chip{padding:4px 12px}</style>
+<section id="v-cal"><div class="row b"><div class="row"><button id="cPrev" aria-label="이전 달">◀</button><h2 id="cTitle" style="min-width:150px;text-align:center"></h2><button id="cNext" aria-label="다음 달">▶</button><button id="cNow">이번 달</button></div>
+<div class="row"><fieldset class="seg" aria-label="근무형태"><label><input type="radio" name="cf" value="" checked><span>전체</span></label><label><input type="radio" name="cf" value="주간"><span>주간</span></label><label><input type="radio" name="cf" value="야간"><span>야간</span></label></fieldset><button id="cXls">엑셀로 저장</button></div></div>
+<p class="mut">이름을 누르면 대체근무자를 정할 수 있어요. 날짜 숫자 옆 ＋를 누르면 그날 휴가를 넣어요. <span class="lg u">연차</span> <span class="lg c">대체휴가</span> <span class="lg x">대체근무자 미정</span></p>
+<div class="cal" id="calG"></div>
+<div class="two" style="margin-top:6px"><div><h2>이 달 사람별 정리</h2><table class="stack"><thead><tr><th>성명</th><th>연차</th><th>대체휴가</th><th>쉰 날</th><th>대체근무 정함</th></tr></thead><tbody id="calP"></tbody></table></div>
+<div><h2>대체근무 한 사람</h2><table class="stack"><thead><tr><th>성명</th><th>대체근무</th><th>날짜</th></tr></thead><tbody id="calS"></tbody></table>
+<h2 style="margin-top:18px">대체근무자 미정 <span id="calXn" class="mut"></span></h2><div id="calX" style="display:grid;gap:6px"></div></div></div></section>
+
 <section id="v-comp"><div class="two"><div><h2>참석자 대체휴가 등록</h2>
 <fieldset class="seg" id="evs" aria-label="행사"><label><input type="radio" name="ev" id="ev0" value="사례회의" checked><span>사례회의</span></label><label><input type="radio" name="ev" id="ev1" value="전체회식"><span>전체회식</span></label><label><input type="radio" name="ev" id="ev2" value="기타"><span>기타</span></label></fieldset>
 <div class="g2"><label class="f">날짜<input type="date" id="cDate"></label><label class="f">1인당 발생 시간<input type="number" id="cH" min="0.5" step="0.5"></label></div>
@@ -53,6 +61,18 @@ table{width:100%;border-collapse:collapse}th{font-size:14px;text-align:left;colo
 <h3>근속연수별 연차 일수</h3><div id="tbl" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px"></div><button class="go" id="sSave">기준 저장</button></div></div></section></div></main>
 
 <style>dialog{border:0;border-radius:10px;background:var(--bg);color:var(--ink);width:min(620px,calc(100vw - 24px));max-height:92dvh;padding:22px;box-shadow:0 10px 50px #0006}dialog::backdrop{background:#0008}dialog form,dialog>div{display:grid;gap:14px}.pv{background:var(--pale);padding:10px 14px;border-radius:6px}.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.figs b{display:block;font-size:21px}#toast{position:fixed;left:50%;bottom:20px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:flex;gap:14px;align-items:center;width:max-content;max-width:calc(100vw - 24px);z-index:9}#toast button{background:none;border-color:currentColor;min-height:36px}@media(max-width:480px){.figs{grid-template-columns:1fr}}</style>
+<style>.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--rule);border-left:1px solid var(--rule)}
+.cal>div{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);min-height:118px;padding:6px;display:flex;flex-direction:column;gap:4px}
+.cal .hd{min-height:0;padding:6px;text-align:center;font-weight:700;font-size:14px;background:#f7f8fa}.cal .hd.su,.cal .su .dn{color:var(--red)}.cal .hd.sa,.cal .sa .dn{color:#1b64da}
+.cal .out{background:#fafbfc}.cal .out>*{opacity:.35}.cal .td{background:#f2f8ff}.cal .dt{display:flex;justify-content:space-between;align-items:center}.cal .dn{font-weight:700;font-size:14px}
+.cal .pl{min-height:24px;padding:0 7px;font-size:13px;border-radius:6px;border:0;color:var(--mut);background:none}.cal .pl:hover{background:var(--pale);color:#1b64da}
+.cal .lv{display:block;width:100%;text-align:left;min-height:0;padding:3px 7px;font-size:13px;line-height:1.35;border-radius:6px;white-space:normal;border:1px solid transparent}
+.lv.u,.lg.u{background:#e8f3ff;color:#1b64da}.lv.c,.lg.c{background:#e6f7ee;color:#0b7a43}.lv.x{border-color:var(--red)!important}.lv small{display:block;font-size:12px;color:inherit;opacity:.85}.lv .xs{color:var(--red);opacity:1;font-weight:600}
+.lg{display:inline-block;font-size:12.5px;padding:0 7px;border-radius:5px;margin-left:4px}.lg.x{border:1px solid var(--red);color:var(--red)}
+@media(max-width:760px){.cal>div{min-height:80px;padding:3px}.cal .lv{font-size:11.5px;padding:2px 4px}}</style>
+<dialog id="dS" aria-labelledby="sT"><form id="sF"><h2 id="sT">대체근무자</h2><p class="pv" id="sInfo"></p>
+<label class="f">대체근무자<select id="sSub"></select></label><label class="f">메모 (선택)<input id="sNote" maxlength="60" placeholder="예: 3시간만, 주간 선생님이 대신"></label>
+<div class="row b"><button type="button" class="del" id="sDel">이 휴가 지우기</button><div class="row"><button type="button" data-close>닫기</button><button class="go">저장</button></div></div></form></dialog>
 <dialog id="dF" aria-labelledby="fT"><form id="fF"><h2 id="fT">휴가 입력</h2><label class="f">직원<select id="fE"></select></label>
 <fieldset class="seg" aria-label="종류"><label><input type="radio" name="fk" id="fk0" value="use"><span>연차 사용</span></label><label><input type="radio" name="fk" id="fk1" value="cuse"><span>대체휴가 사용</span></label><label><input type="radio" name="fk" id="fk2" value="comp"><span>대체휴가 발생</span></label><label><input type="radio" name="fk" id="fk3" value="adj"><span>연차 조정</span></label></fieldset>
 <div class="row" id="quick"></div><div class="figs"><label class="f">날짜<input type="date" id="fDate" required></label><label class="f">일수<input type="number" id="fD" step="1"></label><label class="f">시간<input type="number" id="fH" step="0.5"></label></div>
@@ -143,7 +163,7 @@ function personView(){
   <h3>기록</h3><table class="stack"><thead><tr><th>날짜</th><th>종류</th><th>일수·시간</th><th>메모</th><th></th></tr></thead><tbody>${sorted(of(e.id)).map(l=>logRow(l)).join('')||'<tr><td colspan="5" data-l="">아직 기록이 없어요.</td></tr>'}</tbody></table><div class="row" style="justify-content:end"><button data-close>닫기</button></div>`}
 function next(e,c){if(e.leave)return['-','퇴사일 등록됨'];if(c.pre)return[dot(e.hire),'입사 예정'];
   if(!c.y&&c.m<11&&cfg.first!=='once')return[dot(addM(e.hire,c.m+1)),'1일'];return[dot(addM(e.hire,12*(c.y+1))),cfg.table[Math.min(c.y+1,cfg.table.length-1)]+'일']}
-function draw(){status();comp();log();staff();if($('dP').open)personView();if($('dF').open)pv()}
+function draw(){status();cal();comp();log();staff();if($('dP').open)personView();if($('dF').open)pv()}
 
 function openForm(id){const L=active();$('fE').innerHTML=(byId(id)&&!L.includes(byId(id))?[byId(id),...L]:L).map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.shift)})</option>`).join('');
   if(!$('fE').options.length)return toast('먼저 입사일을 넣어 주세요');if(id)$('fE').value=id;$('fk0').checked=true;$('fDate').value=now();$('fD').value=1;$('fH').value=0;$('fN').value='';$('fWk').checked=byId($('fE').value).shift!=='야간';quick();pv();$('dF').showModal()}
@@ -216,7 +236,50 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(d.del){const l=logs.find(l=>l.id===d.del);if(l)delLogs([l])}else if(d.delev)delLogs(logs.filter(l=>l.kind==='comp'&&byId(l.emp)&&l.date+'|'+(l.label||'기타')===d.delev))});
 $('add').onclick=()=>openForm();
 all('#v-status input').forEach(x=>x.addEventListener('input',status));$('lk').oninput=$('lq').oninput=log;
-function route(){const h=['status','comp','log','staff'].find(x=>'#'+x===location.hash)||'status';all('#body>section').forEach(s=>s.hidden=s.id!=='v-'+h);all('nav a').forEach(a=>a.getAttribute('href')==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
+function route(){const h=['status','cal','comp','log','staff'].find(x=>'#'+x===location.hash)||'status';all('#body>section').forEach(s=>s.hidden=s.id!=='v-'+h);all('nav a').forEach(a=>a.getAttribute('href')==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
+
+// ── 달력: 한 달 동안 누가 언제 쉬는지 + 대체근무자 ──
+let calM=now().slice(0,7),subEdit=null;
+const leaveDay=l=>(l.kind==='use'||l.kind==='cuse')&&l.label!=='기존 사용분'&&byId(l.emp);
+const amt=l=>{const e=byId(l.emp),H=HD(e,cfg);return l.d&&!l.h?(l.d===1?'1일':l.d+'일'):!l.d&&l.h===H/2?'반차':fmt(hrs(l,H),H)};
+const subName=l=>l.sub==='none'?'필요 없음':l.sub&&emps.find(e=>e.id===l.sub)?emps.find(e=>e.id===l.sub).name:'';
+function cal(){
+  const [Y,M]=calM.split('-').map(Number),last=new Date(Date.UTC(Y,M,0)).getUTCDate(),first=new Date(Date.UTC(Y,M-1,1)).getUTCDay(),f=radio('cf'),t=now();
+  $('cTitle').textContent=`${Y}년 ${M}월`;
+  const L=logs.filter(l=>leaveDay(l)&&l.date.slice(0,7)===calM&&(!f||byId(l.emp).shift===f)).sort((a,b)=>byId(a.emp).name.localeCompare(byId(b.emp).name));
+  const by={};L.forEach(l=>(by[l.date]??=[]).push(l));
+  let h='일월화수목금토'.split('').map((w,i)=>`<div class="hd ${i===0?'su':i===6?'sa':''}">${w}</div>`).join('');
+  for(let i=0;i<first;i++)h+='<div class="out"></div>';
+  for(let d=1;d<=last;d++){const ds=iso(Y,M,d),w=(first+d-1)%7;
+    h+=`<div class="${w===0?'su':w===6?'sa':''}${ds===t?' td':''}"><div class="dt"><span class="dn">${d}</span><button class="pl" data-cadd="${ds}" aria-label="${M}월 ${d}일 휴가 넣기">＋</button></div>`+
+      (by[ds]||[]).map(l=>{const e=byId(l.emp),sn=subName(l);return`<button class="lv ${l.kind==='use'?'u':'c'}${sn?'':' x'}" data-sub="${esc(l.id)}"><b>${esc(e.name)}</b> ${l.kind==='use'?'연차':'대휴'} ${amt(l)}<small>${sn?(l.sub==='none'?'대체 필요 없음':'→ 대체 '+esc(sn)):'<span class="xs">대체 미정</span>'}</small></button>`}).join('')+'</div>'}
+  for(let i=(first+last)%7;i&&i<7;i++)h+='<div class="out"></div>';
+  $('calG').innerHTML=h;
+  // 사람별
+  const P={};L.forEach(l=>{const e=byId(l.emp),H=HD(e,cfg),p=P[l.emp]??={e,u:0,c:0,days:new Set(),ok:0,n:0};p[l.kind==='use'?'u':'c']+=hrs(l,H);p.days.add(l.date);p.n++;if(l.sub)p.ok++});
+  $('calP').innerHTML=Object.values(P).sort((a,b)=>a.e.name.localeCompare(b.e.name)).map(p=>{const H=HD(p.e,cfg);return`<tr><td data-l="성명"><button data-p="${esc(p.e.id)}"><b>${esc(p.e.name)}</b></button> ${tag(p.e)}</td><td data-l="연차">${p.u?fmt(p.u,H):'-'}</td><td data-l="대체휴가">${p.c?fmt(p.c,H):'-'}</td><td data-l="쉰 날">${[...p.days].sort().map(x=>+x.slice(8)+'일').join(', ')}</td><td data-l="대체근무 정함" class="${p.ok<p.n?'neg':''}">${p.ok} / ${p.n}</td></tr>`}).join('')||'<tr><td colspan="5" data-l="">이 달에는 휴가가 없어요.</td></tr>';
+  // 대체근무 한 사람
+  const S={};L.forEach(l=>{if(l.sub&&l.sub!=='none'){const s=S[l.sub]??={n:subName(l),a:[]};s.a.push(`${+l.date.slice(8)}일(${byId(l.emp).name})`)}});
+  $('calS').innerHTML=Object.values(S).sort((a,b)=>b.a.length-a.a.length).map(s=>`<tr><td data-l="성명"><b>${esc(s.n)}</b></td><td data-l="대체근무">${s.a.length}번</td><td data-l="날짜">${esc(s.a.join(', '))}</td></tr>`).join('')||'<tr><td colspan="3" data-l="">아직 정한 대체근무가 없어요.</td></tr>';
+  const X=L.filter(l=>!l.sub).sort((a,b)=>a.date.localeCompare(b.date));$('calXn').textContent=X.length?X.length+'건':'';
+  $('calX').innerHTML=X.map(l=>`<button class="lv ${l.kind==='use'?'u':'c'} x" data-sub="${esc(l.id)}">${wday(l.date)} <b>${esc(byId(l.emp).name)}</b> ${l.kind==='use'?'연차':'대휴'} ${amt(l)}</button>`).join('')||'<small>모두 정했어요 👍</small>'}
+function openSub(id){const l=logs.find(x=>x.id===id);if(!l)return;subEdit=id;const e=byId(l.emp);
+  $('sInfo').textContent=`${wday(l.date)} · ${e.name} (${e.shift}) · ${KN[l.kind]} ${amt(l)}${l.note?' · '+l.note:''}`;
+  const busy=new Set(logs.filter(x=>leaveDay(x)&&x.date===l.date&&x.id!==id).map(x=>x.emp));   // 같은 날 쉬는 사람은 뒤로
+  const cand=active().filter(x=>x.id!==l.emp).sort((a,b)=>(busy.has(a.id)-busy.has(b.id))||((a.shift===e.shift?0:1)-(b.shift===e.shift?0:1))||a.name.localeCompare(b.name));
+  $('sSub').innerHTML='<option value="">미정</option><option value="none">필요 없음 (이용인 귀가 등)</option>'+cand.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.shift)})${busy.has(x.id)?' · 이날 휴가':''}</option>`).join('');
+  $('sSub').value=l.sub||'';$('sNote').value=l.subNote||'';$('dS').showModal()}
+$('sF').onsubmit=async e=>{e.preventDefault();const l=logs.find(x=>x.id===subEdit);if(!l)return;const o={...l},n={...l,sub:$('sSub').value,subNote:$('sNote').value.trim()};
+  if(await run(()=>putLogs([n]))){$('dS').close();toast(n.sub?`${byId(l.emp).name} ${wday(l.date)} 대체근무: ${subName(n)}`:'대체근무자를 미정으로 바꿨어요',()=>putLogs([o]))}};
+$('sDel').onclick=()=>{const l=logs.find(x=>x.id===subEdit);if(l&&confirm(`${byId(l.emp).name} ${wday(l.date)} ${KN[l.kind]} 기록을 지울까요?`)){$('dS').close();delLogs([l])}};
+const calGo=n=>{const[y,m]=calM.split('-').map(Number),t=y*12+m-1+n;calM=iso(Math.floor(t/12),t%12+1,1).slice(0,7);cal()};
+$('cPrev').onclick=()=>calGo(-1);$('cNext').onclick=()=>calGo(1);$('cNow').onclick=()=>{calM=now().slice(0,7);cal()};
+all('#v-cal input[name=cf]').forEach(x=>x.addEventListener('change',cal));
+$('calG').addEventListener('click',e=>{const b=e.target.closest('[data-cadd]');if(!b)return;openForm();$('fDate').value=b.dataset.cadd;pv()});
+$('v-cal').addEventListener('click',e=>{const b=e.target.closest('[data-sub]');if(b)openSub(b.dataset.sub)});
+$('cXls').onclick=async()=>{try{await lib();const L=logs.filter(l=>leaveDay(l)&&l.date.slice(0,7)===calM).sort((a,b)=>a.date.localeCompare(b.date)||byId(a.emp).name.localeCompare(byId(b.emp).name));
+  const A=[['날짜','요일','성명','근무형태','종류','일수·시간','대체근무자','대체 메모','휴가 메모'],...L.map(l=>{const e=byId(l.emp);return[l.date,'일월화수목금토'[new Date(l.date+'T00:00:00Z').getUTCDay()],e.name,e.shift,KN[l.kind],amt(l),subName(l)||'미정',l.subNote||'',l.note||'']})];
+  const w=XLSX.utils.book_new(),s=XLSX.utils.aoa_to_sheet(A);s['!cols']=A[0].map(()=>({wch:14}));XLSX.utils.book_append_sheet(w,s,calM+' 휴가');XLSX.writeFile(w,`KRF_휴가달력_${calM}.xlsx`)}catch(e){toast('엑셀로 저장하지 못했어요. 인터넷 연결을 확인해 주세요')}};
 addEventListener('hashchange',route);route();
 function tick(){const t=now();if($('today').dataset.d!==t){$('today').dataset.d=t;$('today').textContent=t.replaceAll('-','.')+' 기준';draw()}}
 $('cDate').value=now();setForm();evH();tick();setInterval(tick,60000);
