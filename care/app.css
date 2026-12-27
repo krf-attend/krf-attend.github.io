@@ -118,3 +118,7 @@ body .rod{pointer-events:none}
 .paper.allp{width:196mm;padding:5mm}.allp .allt{font-size:12pt;text-align:center;margin:0 0 2mm}.allp .mini{overflow:hidden}.allp .mini .paper{border:0;padding:0;margin:0;min-width:0!important;max-width:none!important}
 @media print{.paper.allp{width:auto;padding:0}.allp .paper{break-after:auto}}
 .ntc .nb{white-space:pre-wrap;line-height:1.6;margin-top:.5rem}.ntc.pin{border-color:#f0b4b4;background:#fffafa}.ntc h2{margin:0}
+
+.allp2 td{vertical-align:top}.allp2 td.ac{font-size:6.6pt;line-height:1.22;padding:.5mm .7mm;text-align:left}.allp2 td.ac>b{display:block;text-align:center}.allp2 .al i{font-style:normal;color:#555;font-size:.9em}.allp2 td.nm{font-size:7.5pt;vertical-align:middle}.allp2 td.nm span{font-size:6.5pt;color:#555}.allp2 td.wk{vertical-align:middle}.wrapP .allp2 td.ac{font-size:9pt}.wrapP .allp2 td.nm{font-size:10pt}
+@media(max-width:760px){.pv{display:flex;flex-direction:column}.pv>.wrapP,.pv>#pzb{order:1}.pv>section.card{order:2}}
+.nrd{margin-top:.7rem;padding-top:.6rem;border-top:1px dashed var(--line);font-size:.92rem;line-height:1.6}
