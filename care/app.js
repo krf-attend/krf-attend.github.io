@@ -163,7 +163,7 @@ const items=(r,s,T)=>[...new Set([...TAGS[s],...Object.keys(T),...Object.keys(r?
 function derive(d,h,c){const D=J(d,'day',h),E=J(d,'night',h),M=isCal()?J(addD(d,-1),'night',h):E,j=(...a)=>a.filter(Boolean).join('\n');
  const lab=(l,v)=>v?`(${l}) ${v}`:'';
  const{aD,aM,aE}=actsOf(c,D,E,M);
- const line=a=>`- ${[tm(a),actT(a)].filter(Boolean).join(' ')}`;
+ const line=a=>`- ${[tm(a),(a.text||'').trim()||catT(a)].filter(Boolean).join(' ')}`;
  const g=k=>val(D,'day',c,k),e=k=>val(E,'night',c,k),m=k=>val(M,'night',c,k);
  const o={breakfast:m('breakfast'),lunch:g('lunch'),dinner:e('dinner'),snack:j(lab('낮',g('snack')),lab('야간',e('nsnack'))),
  medB:m('medB'),medL:g('medL'),medD:e('medD'),medX:j(lab('낮',g('medX')),lab('야간',e('medX'))),
@@ -434,10 +434,10 @@ function mkClient(home,name,ord,x={}){const c=newRec('c|client|'+rid());for(cons
 /* ===== 기기 등록 없이: 이름 + 비밀번호 ===== */
 async function openStart(msg='',form){const N=(await kvG('names')||[]).filter(n=>S.meta?.users.some(u=>u.id===n.id&&!u.off));
  if(!N.length||form)return openForm(msg,'',N.length);
- app.innerHTML=`<div class="gate card"><h1>돌봄일지</h1>${msg?`<p class="note">${esc(msg)}</p>`:''}<p>이름을 누르세요.</p><div class="pick">${N.map(n=>`<button class="b" data-a="opick" data-v="${esc(n.id)}">${esc(n.name)}</button>`).join('')}</div><p style="margin-top:1rem"><button class="b s" data-a="oform">다른 이름으로 들어가기</button></p></div>`}
+ app.innerHTML=`<div class="gate card"><h1>돌봄일지</h1>${msg?`<p class="note">${esc(msg)}</p>`:''}<p>이름을 누르세요.</p><div class="pick">${N.map(n=>`<button class="b" data-a="opick" data-v="${esc(n.id)}">${esc(n.name)}</button>`).join('')}</div><p style="margin-top:1rem"><button class="b s" data-a="oform">다른 이름으로 들어가기</button></p>${mob()?'':'<p style="text-align:center;margin-top:.6rem"><button type="button" class="b s" data-a="phonewin">휴대폰 화면 보기</button></p>'}</div>`}
 function openForm(msg,name,back){app.innerHTML=`<form class="gate card" id="fl"><h1>돌봄일지</h1>${msg?`<p class="note">${esc(msg)}</p>`:''}<label class="f"><span>이름</span><input name="nm" value="${esc(name)}" autocomplete="off" required ${name?'readonly':''}></label><label class="f"><span>비밀번호</span><input name="pw" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><label class="row" style="margin:-.2rem 0 .6rem"><input type="checkbox" id="pwsee" style="min-height:0"> 비밀번호 보이기</label><p class="bad" id="er" role="alert"></p><button class="b p">들어가기</button>
  ${back?'<p style="text-align:center"><button type="button" class="b s" data-a="oback" style="margin-top:.8rem">이름 고르기로</button></p>':''}${S.meta?'<p style="text-align:center"><button type="button" class="b s" data-a="recover" style="margin-top:.8rem">관리자 비밀번호를 잊었어요</button></p>':''}
- ${CL.st?.adm&&!CL.has&&!S.meta?'<div class="note" style="margin-top:1rem">출퇴근 앱의 관리자 기기입니다. 아직 돌봄일지를 시작하지 않았다면 여기서 한 번 설정하세요.<br><button type="button" class="b" data-a="osetup" style="margin-top:.6rem">우리 기관 처음 설정하기</button></div>':''}<p style="margin-top:1rem"><button type="button" class="b s" data-a="demo">가상 자료로 체험하기</button></p></form>`;
+ ${CL.st?.adm&&!CL.has&&!S.meta?'<div class="note" style="margin-top:1rem">출퇴근 앱의 관리자 기기입니다. 아직 돌봄일지를 시작하지 않았다면 여기서 한 번 설정하세요.<br><button type="button" class="b" data-a="osetup" style="margin-top:.6rem">우리 기관 처음 설정하기</button></div>':''}<p style="margin-top:1rem"><button type="button" class="b s" data-a="demo">가상 자료로 체험하기</button></p>${mob()?'':'<p style="text-align:center;margin-top:.6rem"><button type="button" class="b s" data-a="phonewin">휴대폰 화면 보기</button></p>'}</form>`;
  (name?$('#fl [name=pw]'):$('#fl [name=nm]')).focus();$('#pwsee').onchange=e=>{$('#fl [name=pw]').type=e.target.checked?'text':'password'};
  $('#fl').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target)),er=$('#er'),bt=$('.b.p',e.target),f=await kvG('fail')||{n:0,t:0};if(f.n>=5&&Date.now()-f.t<60000)return er.textContent='5번 틀렸습니다. 1분 뒤에 다시 해 주세요.';
   bt.disabled=true;er.textContent='확인하는 중';let r=null;
@@ -475,7 +475,9 @@ let last=Date.now();['pointerdown','keydown','input','wheel'].forEach(e=>addEven
 setInterval(()=>{if(S.user&&!S.demo&&Date.now()-last>(setg().f.lock||5)*6e4)lock()},5000);
 addEventListener('visibilitychange',()=>{if(document.hidden&&S.key)flush().catch(()=>{})});
 addEventListener('beforeunload',e=>{if(pend.size){flush().catch(()=>{});e.preventDefault()}});
-const go=async(v,keep)=>{if(v)S.view=v;const y=keep?scrollY:0;await draw();if(S.user&&ro())roClean();scrollTo(0,y)};
+const go=async(v,keep)=>{if(v)S.view=v;const y=keep?scrollY:0;await draw();if(S.user&&ro())roClean();fitScr();scrollTo(0,y)};
+/* 휴대폰: 종이 서식을 화면 너비에 맞춰 줄여 보여 준다. ‘크게 보기’를 누르면 원래 크기로 좌우로 밀어 본다. */
+function fitScr(){const P=$$('main .wrapP .paper');$('#pzb')?.remove();if(!mob()||!P.length)return;P[0].closest('.wrapP').insertAdjacentHTML('beforebegin',`<div id="pzb" class="row" style="margin-bottom:.5rem"><button class="b s" data-a="pz">${V.pz?'화면에 맞추기':'크게 보기'}</button><span class="sub">${V.pz?'좌우로 밀어서 봅니다.':'서식 전체가 보이게 줄였습니다.'}</span></div>`);for(const p of P){p.style.zoom='';if(V.pz)continue;const w=p.parentNode.clientWidth;if(p.offsetWidth>w)p.style.zoom=Math.max(.3,w/p.offsetWidth).toFixed(3)}}
 async function draw(){const n=[['today','오늘'],['journal','제공일지'],['hand','인수인계서'],...(canPlan()?[['plan','계획표']]:[]),...(isAdm()||S.user.shift==='day'?[['claim','청구서류']]:[]),['find','기록 찾기'],...(isAdm()?[['beh','도전행동'],['perf','실적']]:[]),['set',isAdm()&&!ro()?'관리':'내 설정']];
  if(!n.some(x=>x[0]===S.view))S.view='today';
  const body=await({today:vToday,journal:vJournal,hand:vHand,find:vFind,beh:vBeh,plan:vPlan,claim:vClaim,perf:vPerf,set:vSet})[S.view]();
@@ -610,7 +612,7 @@ async function vHand(){await loadH(V.date);const h=myHome(),cs=shown(h);if(!cs.l
  return`<div class="row sp" style="margin-bottom:.9rem"><div class="row"><h1>인수인계서</h1>${dateNav()}</div><div class="row">${outBar('h',cs,V.cid,cs.length>1?`${cs.length}명 모두`:'')}</div></div>
  <div class="row" style="align-items:stretch;margin-bottom:1rem"><div class="steps" style="flex:1;margin:0">${cs.map(x=>`<button data-a="cli" data-v="${cid(x)}" class="${cid(x)===V.cid?'on':''}">${esc(x.f.name)}${mains(S.user).includes(cid(x))?' <span class="tag ok">주담당</span>':''}</button>`).join('')}</div>${moreDD(h,cs,'다른 이용자 보기')}</div>
  <div class="note">제공일지 내용으로 채워져 있습니다. 칸을 눌러 바로 고칠 수 있고, 고친 칸은 노란색으로 표시됩니다.${isCal()?' 아침 식사와 수면은 전날 밤 근무자의 일지에서 가져옵니다.':''}</div>${wr.length?`<div class="note w">아직 작성 중인 일지가 있습니다: ${wr.map(x=>esc(uName(jInfo(x).user))).join(', ')}</div>`:''}${stale?`<div class="note e">직접 고친 뒤에 일지 내용이 바뀐 칸이 있습니다. 빨간 테두리 칸을 확인하세요. 칸을 모두 지우면 일지 내용으로 돌아갑니다.</div>`:''}
- ${mob()?mHand(V.date,h,V.cid):`<div class="wrapP">${paperH(V.date,h,V.cid,!ro())}</div>`}`}
+ <div class="wrapP">${paperH(V.date,h,V.cid,!ro())}</div>`}
 
 /* ===== 기록 찾기 ===== */
 async function vFind(){const m=V.month;await loadRange(m+'-01',m+'-31');const h=myHome(),js=all(m).filter(r=>{const p=r.id.split('|');return p[1]==='j'&&p[3]===h}).sort((a,b)=>b.id.localeCompare(a.id)),ds=[...new Set(js.map(r=>r.id.slice(0,10)))];
@@ -854,7 +856,7 @@ const A={demo,setup,recover,lock,
  attstaff:()=>attPick(),attpick:v=>attPickMe(v),reload:()=>location.reload(),
  undemo:()=>{indexedDB.deleteDatabase('carelog-demo');location.reload()},
  go:v=>{V.dd='';PV.st=null;PV.be=false;PV.un=[];V.more.clear();if(v==='journal'){V.jid='';V.tab=0;V.cid='';V.jv=0}return go(v)},
- admj:s=>{const h=myHome();if(!h)return toast('먼저 관리 → 기본 설정에서 공간을 확인해 주세요.');V.date=workDate(s);V.jid=`${V.date}|j|${s}|${h}|${S.user.id}`;V.tab=0;V.cid='';V.jv=0;return go('journal')},jv:v=>{V.jv=+v;go(0,1)},bcli:v=>{BV.c=v;go(0,1)},bprint:()=>{const h=myHome(),R=behRows(BV.ym,h),L=BV.c?R.filter(x=>x.c===BV.c):R,t=`${BV.ym.slice(0,4)}년 ${+BV.ym.slice(5)}월 도전행동 기록 (${BV.c?cl(BV.c).f.name:'전체'})`;return doPrint(`<div style="padding:8mm"><h2 style="font-size:14pt;margin:0 0 3mm">${esc(t)}</h2><p style="font-size:9.5pt;margin:0 0 3mm">${esc(setg().f.org||'')} · 모두 ${L.length}건</p>${behTable(L,!BV.c,1)}</div>`,t)},behnone:()=>{const r=jr();for(const c of jShown(r,jInfo(r)))if(ov(r,cid(c),'beh')?.c!=='있음')oMod('beh',{c:'없음',t:'',h:''},cid(c));go(0,1)},
+ admj:s=>{const h=myHome();if(!h)return toast('먼저 관리 → 기본 설정에서 공간을 확인해 주세요.');V.date=workDate(s);V.jid=`${V.date}|j|${s}|${h}|${S.user.id}`;V.tab=0;V.cid='';V.jv=0;return go('journal')},jv:v=>{V.jv=+v;go(0,1)},pz:()=>{V.pz=!V.pz;go(0,1)},bcli:v=>{BV.c=v;go(0,1)},bprint:()=>{const h=myHome(),R=behRows(BV.ym,h),L=BV.c?R.filter(x=>x.c===BV.c):R,t=`${BV.ym.slice(0,4)}년 ${+BV.ym.slice(5)}월 도전행동 기록 (${BV.c?cl(BV.c).f.name:'전체'})`;return doPrint(`<div style="padding:8mm"><h2 style="font-size:14pt;margin:0 0 3mm">${esc(t)}</h2><p style="font-size:9.5pt;margin:0 0 3mm">${esc(setg().f.org||'')} · 모두 ${L.length}건</p>${behTable(L,!BV.c,1)}</div>`,t)},behnone:()=>{const r=jr();for(const c of jShown(r,jInfo(r)))if(ov(r,cid(c),'beh')?.c!=='있음')oMod('beh',{c:'없음',t:'',h:''},cid(c));go(0,1)},
  as:async v=>{await flush();S.user=S.meta.users.find(u=>u.id===v);S.raw=isAdm()?S.demoRaw:null;enter('today')},
  d:v=>{V.date=addD(V.date,+v);go()},
  myj:()=>{V.more.clear();V.jid='';V.tab=0;V.cid='';go('journal')},
@@ -950,7 +952,7 @@ const A={demo,setup,recover,lock,
  flink:async()=>{S.fileErr='';try{const n=await syncFile();toast('연결했습니다.'+(n?` 기록 ${n}건을 합쳤습니다.`:''))}catch(e){toast(S.fileErr);fh=null;S.fileErr='';return go(0,1)}await kvP('fh',fh).catch(()=>toast('이 컴퓨터에서는 들어올 때마다 파일을 다시 연결해야 합니다.'));log('공유 파일 연결');go(0,1)},
  fsync:async()=>{try{if(await fh.requestPermission({mode:'readwrite'})!=='granted')throw 0;S.fileErr='';const n=await syncFile();toast(n?`기록 ${n}건을 새로 받았습니다.`:'모두 최신입니다.')}catch(e){toast(S.fileErr||'파일 사용 허용이 필요합니다.')}go(0,1)},
  foff:async()=>{await kvD('fh');fh=null;S.fileAt=0;S.fileErr='';go(0,1)}};
-const RO_OK=new Set(['phonewin','cplink','pwlogin','moremenu','pwk','mypin','mypw','reloadv','reload','undemo','go','as','d','myj','openj','openh','tab','cli','dd','more','out','cm','cprint','cxls','pm','psh','pfm','pfc','pfx','set','lock','demo','recover','jv','bcli','bprint','opick','oform','oback','opw']);
+const RO_OK=new Set(['phonewin','cplink','pwlogin','moremenu','pwk','mypin','mypw','reloadv','reload','undemo','go','as','d','myj','openj','openh','tab','cli','dd','more','out','cm','cprint','cxls','pm','psh','pfm','pfc','pfx','set','lock','demo','recover','jv','pz','bcli','bprint','opick','oform','oback','opw']);
 /* 센터장 화면: 고치는 단추는 감추고, 입력 칸은 잠근다 */
 function roClean(){const m=$('main')||app;m.querySelectorAll('[data-a]').forEach(b=>{if(RO_OK.has(b.dataset.a))return;if(b.classList.contains('b'))b.style.display='none';else b.classList.add('rod')});m.querySelectorAll('[contenteditable]').forEach(x=>x.setAttribute('contenteditable','false'));m.querySelectorAll('label.b').forEach(l=>{if(l.querySelector('input[type=file]'))l.style.display='none'});
  m.querySelectorAll('input,textarea,select').forEach(i=>{const d=i.dataset;if(i.id==='out'||['date','month','home'].includes(d.c)||d.cm!==undefined||d.bm!==undefined||d.pm!==undefined||d.pf!==undefined)return;i.disabled=true});}
