@@ -283,7 +283,10 @@ async function cloudBoot(){await token();if(OPEN){CL.st.sec=await secOf(S.raw);a
  if(await getD(PVT()).catch(e=>{if(e.code==='PERMISSION_DENIED')return null;throw e}))throw Error('이미 온라인 보관함이 있습니다. 이 기기는 등록 요청으로 연결하세요.');
  if(ATT){await commit([wr(PVT(),metaDoc(CL.st.uid),{exists:false}),...(CL.st.no?[wr(PA+'/'+CL.st.no,{on:true})]:[])]);await queue(await rq(st('recs').getAllKeys()));return cloudSync()}
  await commit([{...wr('devices/'+CL.st.uid,{name:S.user.name+' (관리자)',code:'',ok:true,adm:true,cut:false})},wr(PVT(),metaDoc(CL.st.uid),{exists:false})]);CL.st={...CL.st,ok:true,adm:true};await kvP('cl',CL.st);await queue(await rq(st('recs').getAllKeys()));await cloudSync()}
-setInterval(()=>{if(linked()&&S.key&&!document.hidden)cloudSync().catch(()=>{})},60000);
+/* 온라인 확인: 앱을 열 때, 메뉴를 바꿀 때, 창으로 돌아올 때, 저장한 직후에만. 가만히 있을 때는 확인하지 않는다 */
+let lastS=0;const syncNow=()=>{if(linked()&&S.key&&!document.hidden&&Date.now()-lastS>20000){lastS=Date.now();cloudSync().catch(()=>{})}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
+
 addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSoon(100)});addEventListener('online',()=>cloudSoon(100));
 /* ===== 간편번호: 이 기기에서만 쓰는 6자리. 기기 밖으로 못 나가는 열쇠로 한 번 더 잠근다 ===== */
 async function setPin(raw,pin){let k=await kvG('dk');if(!k){k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);await kvP('dk',k)}const w=te.encode(JSON.stringify(await wrapFor(raw,pin,S.demo?1000:600000))),iv=crypto.getRandomValues(new Uint8Array(12));await kvP(pinKey(S.user.id),{u:S.user.id,w:S.user.w.s,iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,w)),n:0})}
@@ -475,7 +478,7 @@ let last=Date.now();['pointerdown','keydown','input','wheel'].forEach(e=>addEven
 setInterval(()=>{if(S.user&&!S.demo&&Date.now()-last>(setg().f.lock||5)*6e4)lock()},5000);
 addEventListener('visibilitychange',()=>{if(document.hidden&&S.key)flush().catch(()=>{})});
 addEventListener('beforeunload',e=>{if(pend.size){flush().catch(()=>{});e.preventDefault()}});
-const go=async(v,keep)=>{if(v)S.view=v;const y=keep?scrollY:0;await draw();if(S.user&&ro()&&!S.asAdm)roClean();fitScr();scrollTo(0,y)};
+const go=async(v,keep)=>{if(v){S.view=v;if(typeof syncNow==='function')syncNow()}const y=keep?scrollY:0;await draw();if(S.user&&ro()&&!S.asAdm)roClean();fitScr();scrollTo(0,y)};
 /* 휴대폰: 종이 서식을 화면 너비에 맞춰 줄여 보여 준다. ‘크게 보기’를 누르면 원래 크기로 좌우로 밀어 본다. */
 function fitScr(){fitAll($('main')||app);const P=$$('main .wrapP .paper');$('#pzb')?.remove();if(!mob()||!P.length)return;P[0].closest('.wrapP').insertAdjacentHTML('beforebegin',`<div id="pzb" class="row" style="margin-bottom:.5rem"><button class="b s" data-a="pz">${V.pz?'화면에 맞추기':'크게 보기'}</button><span class="sub">${V.pz?'좌우로 밀어서 봅니다.':'서식 전체가 보이게 줄였습니다.'}</span></div>`);for(const p of P){if(p.closest('.mini'))continue;p.style.zoom='';if(V.pz)continue;const w=p.parentNode.clientWidth;if(p.offsetWidth>w)p.style.zoom=Math.max(.3,w/p.offsetWidth).toFixed(3)}}
 async function draw(){const n=[...(isAdm()?[['today','오늘']]:[]),['journal','제공일지'],['hand','인수인계서'],...(canPlan()?[['plan','계획표']]:[]),...(isAdm()||S.user.shift==='day'?[['claim','청구서류']]:[]),['note','공지'],['find','기록 찾기'],...(isAdm()?[['beh','도전행동'],['perf','실적']]:[]),['set',isAdm()&&!ro()?'관리':'내 설정']];
