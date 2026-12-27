@@ -89,3 +89,5 @@ body .rod{pointer-events:none}
 
 .scf{border-top:1px solid var(--line);padding:.7rem 0}.scf:first-of-type{margin-top:.6rem}.pimg img+img{margin-top:4mm}.pimg.scan{padding:0;border:0}.pimg.scan img{max-height:285mm}
 @media print{.pimg img+img,.pimg.scan+.pimg.scan{break-before:page;margin-top:0}}
+
+.wkd{font-weight:600;white-space:nowrap;color:var(--ink,inherit)}.asv{border:2px dashed var(--line);border-radius:10px;padding:.9rem;opacity:.96}
