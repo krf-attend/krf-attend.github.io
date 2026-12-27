@@ -612,7 +612,7 @@ async function vHand(){await loadH(V.date);const h=myHome(),cs=shown(h);if(!cs.l
  return`<div class="row sp" style="margin-bottom:.9rem"><div class="row"><h1>인수인계서</h1>${dateNav()}</div><div class="row">${outBar('h',cs,V.cid,cs.length>1?`${cs.length}명 모두`:'')}</div></div>
  <div class="row" style="align-items:stretch;margin-bottom:1rem"><div class="steps" style="flex:1;margin:0">${cs.map(x=>`<button data-a="cli" data-v="${cid(x)}" class="${cid(x)===V.cid?'on':''}">${esc(x.f.name)}${mains(S.user).includes(cid(x))?' <span class="tag ok">주담당</span>':''}</button>`).join('')}</div>${moreDD(h,cs,'다른 이용자 보기')}</div>
  <div class="note">제공일지 내용으로 채워져 있습니다. 칸을 눌러 바로 고칠 수 있고, 고친 칸은 노란색으로 표시됩니다.${isCal()?' 아침 식사와 수면은 전날 밤 근무자의 일지에서 가져옵니다.':''}</div>${wr.length?`<div class="note w">아직 작성 중인 일지가 있습니다: ${wr.map(x=>esc(uName(jInfo(x).user))).join(', ')}</div>`:''}${stale?`<div class="note e">직접 고친 뒤에 일지 내용이 바뀐 칸이 있습니다. 빨간 테두리 칸을 확인하세요. 칸을 모두 지우면 일지 내용으로 돌아갑니다.</div>`:''}
- <div class="wrapP">${paperH(V.date,h,V.cid,!ro())}</div>${scanCard('h',V.cid,'올린 인수인계서 파일')}`}
+ <div class="wrapP">${paperH(V.date,h,V.cid,!ro())}</div>`}
 
 /* ===== 지난 기록 넣기: 종이 기록을 변환한 파일을 일지와 인수인계서로 만든다 ===== */
 async function pastImport(P){if(P?.kind!=='krf-care-past'||!Array.isArray(P.items))throw Error('돌봄일지 변환 파일이 아닙니다.');
