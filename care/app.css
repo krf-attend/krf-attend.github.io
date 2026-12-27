@@ -111,3 +111,5 @@ body .rod{pointer-events:none}
 .g3b{margin-top:.5rem}
 
 .meal{margin-top:.6rem;padding:.7rem .8rem;border:1px solid var(--line);border-radius:.6rem;background:#f8fafc}.meal .mm{display:flex;gap:.5rem;align-items:center;margin:.5rem 0}.meal .mm input{flex:1;min-width:0}.meal .mr{margin-top:.35rem;gap:.6rem}.meal .mn{min-width:5.5em;font-weight:600}
+
+.b2c{display:inline-flex;gap:.4rem;align-items:center;margin:.1rem 0 .2rem;cursor:pointer}.b2c input{width:1.1rem;height:1.1rem}
