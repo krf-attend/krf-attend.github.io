@@ -86,3 +86,6 @@ body .rod{pointer-events:none}
 .ckt td.m{width:9rem;padding:0}.ckt td.m input,.ckt td.m textarea{display:block;border:0;width:100%;min-height:2.7rem;background:transparent;padding:.3rem .45rem;border-radius:0}
 .ckt td[colspan].m{width:auto}
 @media(max-width:760px){.ckt{font-size:.84rem}.ckt th,.ckt td{padding:.25rem .3rem}.ckt th.g{width:2.3rem;padding:.2rem .1rem;font-size:.76rem}.ckt td.k{width:2.5rem}.ckt td.k button{min-height:2.6rem}.ckt td.m{width:3.6rem}.ckt thead th{font-size:.76rem;padding:.2rem .1rem}}
+
+.scf{border-top:1px solid var(--line);padding:.7rem 0}.scf:first-of-type{margin-top:.6rem}.pimg img+img{margin-top:4mm}.pimg.scan{padding:0;border:0}.pimg.scan img{max-height:285mm}
+@media print{.pimg img+img,.pimg.scan+.pimg.scan{break-before:page;margin-top:0}}
