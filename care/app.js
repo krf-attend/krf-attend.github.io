@@ -67,11 +67,17 @@ function setF(r,k,v){if(ro())return roSay();r.f[k]=v;r.t[k]=Math.max(Date.now(),
 const pend=new Map();let pTimer,chain=Promise.resolve();
 function touch(r){if(ro())return roSay();S.cache.set(r.id,r);pend.set(r.id,r);S.dirty=true;saveMark('저장 중');clearTimeout(pTimer);pTimer=setTimeout(flush,350)}
 function flush(){clearTimeout(pTimer);const L=[...pend.values()];pend.clear();
- if(L.length)chain=chain.catch(()=>{}).then(async()=>{try{for(const r of L){const old=await rq(st('recs').get(r.id));if(old)mergeRec(r,await dec(old,r.id));await rq(st('recs','readwrite').put({id:r.id,...await enc(r,r.id)}))}await queue(L.map(r=>r.id));saveMark('저장됨');fileSoon()}
+ if(L.length)chain=chain.catch(()=>{}).then(async()=>{try{const nw=[];for(const r of L){const old=await rq(st('recs').get(r.id));if(old)mergeRec(r,await dec(old,r.id));else nw.push(r.id);await rq(st('recs','readwrite').put({id:r.id,...await enc(r,r.id)}))}const ix=ixOn()&&nw.length?await ixAdd(nw):[];await queue([...L.map(r=>r.id),...ix]);saveMark('저장됨');fileSoon()}
   catch(e){L.forEach(r=>pend.set(r.id,r));saveMark('저장 실패',1);throw e}});
  return chain}
 const saveMark=(t,bad)=>{const e=$('#sv');if(e){e.textContent=t;e.classList.toggle('bad',!!bad)}};
-async function loadRange(a,b){const key=a+'~'+b;if(S.loaded.has(key))return;const L=await rq(st('recs').getAll(IDBKeyRange.bound(a,b+'\uffff')));
+/* 묶음: 기록을 날짜(또는 종류)별로 묶어, 그 묶음에 어떤 기록이 있는지 적어 둔 목록(ix|묶음)을 함께 올린다.
+   새 기기는 전부 받지 않고, 화면이 여는 묶음의 목록과 그 기록만 받는다. 목록도 다른 기록처럼 암호화된다. */
+const bkt=id=>{const p=id.split('|');return p[0]==='log'||p[0]==='img'?p[0]+'|'+(p[1]||'').slice(0,7):p[0]};
+async function ixAdd(ids){const m={},out=[];for(const id of ids){if(id.startsWith('ix|'))continue;(m[bkt(id)]=m[bkt(id)]||[]).push(id)}
+ for(const b in m){const k='ix|'+b,o=await rq(st('recs').get(k)),r=o?await dec(o,k):newRec(k);let ch=false;for(const id of m[b])if(!(id in r.f)){r.f[id]=1;r.t[id]=Date.now();ch=true}if(ch){await rq(st('recs','readwrite').put({id:k,...await enc(r,k)}));out.push(k)}}return out}
+const ixOn=()=>typeof OPEN!=='undefined'&&OPEN&&!S.demo;
+async function loadRange(a,b){if(typeof cloudNeed==='function')await Promise.race([cloudNeed(a,b).catch(()=>{}),new Promise(r=>setTimeout(r,8000))]);const key=a+'~'+b;if(S.loaded.has(key))return;const L=await rq(st('recs').getAll(IDBKeyRange.bound(a,b+'\uffff')));
  for(const x of L)if(!S.cache.has(x.id)){try{const r=await dec(x,x.id);if(!S.cache.has(x.id))S.cache.set(x.id,r)}catch(e){S.bad=(S.bad||0)+1}}S.loaded.add(key)}
 const loadDay=d=>loadRange(d,d);
 const all=p=>[...S.cache.values()].filter(r=>r.id.startsWith(p)&&!r.f._del);
@@ -107,7 +113,7 @@ async function openAs(u,raw){S.raw=u.role==='admin'?raw:null;S.key=await impKey(
 const pwBad=p=>p.length<8||!/[0-9]/.test(p)||!/[^0-9]/.test(p)?'비밀번호는 8자 이상, 글자와 숫자를 섞어 주세요.':'';
 
 /* ===== 공유 파일 (암호문만 들어감) ===== */
-async function pkg(){await flush();return JSON.stringify({app:'carelog',v:1,vid:S.meta.vid,at:Date.now(),users:S.meta.users,usersE:S.meta.usersE,recs:await rq(st('recs').getAll())})}
+async function pkg(){await flush();if(typeof cloudFull==='function')await cloudFull().catch(()=>{});return JSON.stringify({app:'carelog',v:1,vid:S.meta.vid,at:Date.now(),users:S.meta.users,usersE:S.meta.usersE,recs:await rq(st('recs').getAll())})}
 function parsePkg(t){let p;try{p=JSON.parse(t)}catch(e){throw Error('파일이 손상되었거나 이 앱의 파일이 아닙니다.')}if(p.app!=='carelog'||!p.vid||!Array.isArray(p.recs)||!p.usersE)throw Error('이 앱에서 만든 파일이 아닙니다.');return p}
 async function mergePkg(p){if(p.vid!==S.meta.vid)throw Error('다른 기관의 파일입니다. 처음 설정이 같은 파일만 합칠 수 있습니다.');
  await flush();let n=0,uch=false;const us=await dec(p.usersE,'users');
@@ -215,7 +221,7 @@ async function setHk(raw){const a=new Uint8Array(raw.length+6);a.set(raw);a.set(
 async function queue(ids){if(!cloudOn()||!ids.length)return;await new Promise((ok,no)=>{const t=DB.transaction('kv','readwrite'),o=t.objectStore('kv'),r=o.get('dq');r.onsuccess=()=>{const s=r.result||{};ids.forEach(i=>s[i]=Date.now()+Math.random());o.put(s,'dq')};t.oncomplete=ok;t.onerror=()=>no(t.error)});cloudSoon()}
 async function unqueue(m){await new Promise(ok=>{const t=DB.transaction('kv','readwrite'),o=t.objectStore('kv'),r=o.get('dq');r.onsuccess=()=>{const s=r.result||{};for(const i in m)if(s[i]===m[i])delete s[i];o.put(s,'dq')};t.oncomplete=ok})}
 let cT,cRun=0,cHist=[];const cloudSoon=(ms=1500)=>{if(linked()&&S.key){clearTimeout(cT);cT=setTimeout(()=>cloudSync().catch(()=>{}),Math.max(ms,5000-(Date.now()-cRun)))}};
-async function absorb(r){const old=await rq(st('recs').get(r.id)),m=old?await dec(old,r.id):newRec(r.id);if(!mergeRec(m,r))return 0;await rq(st('recs','readwrite').put({id:r.id,...await enc(m,r.id)}));const c=S.cache.get(r.id);if(c)mergeRec(c,r);else if(r.id.startsWith('c|')||[...S.loaded].some(k=>{const[a,b]=k.split('~');return r.id>=a&&r.id<=b+'\uffff'}))S.cache.set(r.id,m);return 1}
+async function absorb(r){const old=await rq(st('recs').get(r.id)),m=old?await dec(old,r.id):newRec(r.id);if(!mergeRec(m,r))return 0;if(!old&&!r.id.startsWith('ix|'))(CL.nw=CL.nw||[]).push(r.id);await rq(st('recs','readwrite').put({id:r.id,...await enc(m,r.id)}));const c=S.cache.get(r.id);if(c)mergeRec(c,r);else if(r.id.startsWith('c|')||[...S.loaded].some(k=>{const[a,b]=k.split('~');return r.id>=a&&r.id<=b+'\uffff'}))S.cache.set(r.id,m);return 1}
 async function openBlob(d,id){const[iv,ct]=d.b.split('.');const r=await dec({iv,ct},'cloud|'+id);if(!r?.id||await did(r.id)!==id)throw Error('blob');return r}
 /* 사람 정보 합치기: 나중에 고친 쪽이 이기되, 비밀번호에 딸린 것(w·must·kb)은 비밀번호를 더 나중에 정한 쪽을 따르고, 열쇠 상자 목록(kl)은 합친다.
    (오래된 화면에서 고쳐도 다른 기기에서 바꾼 비밀번호와 열쇠 상자 기록이 사라지지 않게) */
@@ -226,19 +232,47 @@ const metaDoc=owner=>({vid:S.meta.vid,users:OPEN?'[]':JSON.stringify(S.meta.user
 async function syncMeta(){for(let k=0;k<4;k++){const m=await getD(PVT());if(!m)throw new CErr('NOMETA','온라인 보관함이 없습니다.');if(m.vid!==S.meta.vid)throw new CErr('VID','다른 기관의 보관함입니다.');const us=await dec(JSON.parse(m.e),'users'),ch=await mergeUsers(us);
   if(!S.meta.users.some(u=>{const x=us.find(y=>y.id===u.id);return!x||cj(u)!==cj(x)}))return ch;
   try{await commit([wr(PVT(),metaDoc(m.owner),{updateTime:m._ut})]);return ch}catch(e){if(!/PRECONDITION|ABORTED/.test(e.code))throw e}}return false}
-async function pull(){let n=0,c=CL.st.cur,first=!c,back=c?.t?new Date(Date.parse(c.t)-15000).toISOString():null,at=back?{t:back,n:null}:null;
+/* ===== 필요한 만큼만 받기 =====
+   lz: 이 기기가 이미 받은 묶음들. lz가 있으면 '조금씩 받는 기기', 없으면 '전부 받은 기기'. */
+const lazy=()=>OPEN&&!!CL.st?.lz;
+async function bget(ids){let n=0;const got=[];for(let i=0;i<ids.length;i+=80){const dm={};for(const id of ids.slice(i,i+80))dm[await did(id)]=id;const R=await fc(':batchGet',{documents:Object.keys(dm).map(x=>`${FS()}/${RP()}/${x}`)});
+  for(const x of R)if(x.found){const q=x.found.name.split('/').pop();try{if(CL.seen.get(q)!==x.found.updateTime){n+=await absorb(await openBlob(deF(x.found.fields),q));CL.seen.set(q,x.found.updateTime)}got.push(dm[q])}catch(e){CL.bad=(CL.bad||0)+1}}}return{n,got}}
+function bks(a,b){const x=a.endsWith('|')?a.slice(0,-1):a,D=/^\d{4}-\d\d-\d\d$/;
+ if(a===b){if(x==='log'){const L=[],n=new Date();for(let y=2026,m=10;y<n.getFullYear()||(y===n.getFullYear()&&m<=n.getMonth()+1);m===12?(y++,m=1):m++)L.push('log|'+y+'-'+p2(m));return L}return[x]}
+ const A=a.slice(0,10),B=b.slice(0,10);if(!D.test(A)||!D.test(B))return[x];const L=[];for(let d=A,i=0;d<=B&&i<400;i++){L.push(d);d=addD(d,1)}return L}
+let nB=Promise.resolve(0);
+function cloudNeed(a,b){if(!lazy()||!linked()||!S.key||!S.hk)return Promise.resolve(0);const g=CL.st.lz;if(!bks(a,b).some(k=>!g[k]))return Promise.resolve(0);
+ const run=async()=>{const L=bks(a,b).filter(k=>!g[k]);if(!L.length)return 0;const r=await bget(L.map(k=>'ix|'+k));let n=r.n,ids=[];
+  for(const k of r.got){const o=await rq(st('recs').get(k));if(o)for(const id in (await dec(o,k)).f)if(!await rq(st('recs').getKey(id)))ids.push(id)}
+  if(ids.length)n+=(await bget(ids)).n;for(const k of L)g[k]=1;await kvP('cl',CL.st);return n};
+ const p=nB.catch(()=>0).then(run);nB=p;p.catch(needFail);return p}
+/* 받지 못했을 때: 빈 화면을 '기록 없음'으로 오해하지 않게 알린다. 표시해 두지 않으므로 다음에 열 때 다시 받는다 */
+function needFail(e){CL.err=/quota|RESOURCE_EXHAUSTED/i.test(e.code+' '+e.message)?'오늘 온라인 사용 한도 초과 (받지 못한 기록이 있음, 오후 5시쯤 풀림)':'받지 못한 기록이 있음 (인터넷 확인)';const z=$('#fs');if(z)z.innerHTML=fileState();if(Date.now()-(CL.nf||0)>20000&&typeof toast==='function'){CL.nf=Date.now();toast('이 화면의 기록을 아직 받지 못했습니다. 인터넷을 확인한 뒤 다시 열어 주세요.')}}
+/* 전부 받기: 백업 파일을 만들 때처럼 모든 기록이 필요할 때만 */
+async function cloudFull(){if(!lazy()||!linked()||!S.key)return;if(CL.busy)await CL.busy.catch(()=>{});const s=CL.st,lz=s.lz,cur=s.cur;s.lz=null;s.cur=null;s.full=1;try{await pull();await kvP('cl',s)}catch(e){s.lz=lz;s.cur=cur;s.full=0;throw e}}
+/* 처음 온 기기: 목록이 준비된 보관함이면 지금 시각부터의 바뀐 것만 따라가고, 지난 기록은 열 때 받는다 */
+async function lazyStart(){if(!OPEN||CL.st.cur||CL.st.full||CL.st.lz)return 0;
+ const R=(await fc(`/careSpace/${CL.st.sec}:runQuery`,{structuredQuery:{from:[{collectionId:'recs'}],orderBy:[{field:{fieldPath:'u'},direction:'DESCENDING'}],limit:1}})).filter(x=>x.document);if(!R.length)return 0;
+ if(!(await bget(['ix|~ok'])).got.length)return 0;const z=R[0].document;CL.st.cur={t:z.fields.u.timestampValue,n:z.name};CL.st.lz={};await kvP('cl',CL.st);return cloudNeed('c|','c|')}
+/* 목록 고치기: 옛 판이 올린 기록처럼 목록에 빠진 것을 채운다 */
+async function ixFix(){const ids=(CL.nw||[]).splice(0);if(!OPEN||!ids.length)return;if(!lazy()&&!CL.st.ixb)return;const g=CL.st.lz,L=g?ids.filter(id=>g[bkt(id)]):ids;if(L.length){const out=await ixAdd(L);if(out.length)await queue(out)}}
+/* 목록 만들기: 전부 받아 둔 기기가 한 번만 한다. 다 올린 뒤에 '준비됨' 표시를 올린다 */
+async function ixBuild(){if(!OPEN||CL.st.lz||CL.st.ixb)return;const out=await ixAdd((await rq(st('recs').getAllKeys())).filter(k=>!k.startsWith('ix|')));if(out.length){await queue(out);await push()}
+ const k='ix|~ok';if(!await rq(st('recs').getKey(k))){const r=newRec(k);r.f.v=1;r.t.v=Date.now();await rq(st('recs','readwrite').put({id:k,...await enc(r,k)}));await queue([k]);await push()}CL.st.ixb=1;await kvP('cl',CL.st)}
+async function pull(){let n=await lazyStart(),c=CL.st.cur,first=!c,back=c?.t?new Date(Date.parse(c.t)-15000).toISOString():null,at=back?{t:back,n:null}:null;
  for(;;){const q={from:[{collectionId:OPEN?'recs':PR}],orderBy:[{field:{fieldPath:'u'}},{field:{fieldPath:'__name__'}}],limit:300};if(at)q.startAt=at.n?{values:[{timestampValue:at.t},{referenceValue:at.n}],before:false}:{values:[{timestampValue:at.t}],before:true};
   const L=(await fc(OPEN?`/careSpace/${CL.st.sec}:runQuery`:':runQuery',{structuredQuery:q})).filter(x=>x.document);await flush();
   for(const{document:d}of L){const id=d.name.split('/').pop();if(CL.seen.get(id)===d.updateTime)continue;try{n+=await absorb(await openBlob(deF(d.fields),id));CL.seen.set(id,d.updateTime)}catch(e){CL.bad=(CL.bad||0)+1}}
   if(L.length){const z=L.at(-1).document;at={t:z.fields.u.timestampValue,n:z.name};if(!CL.st.cur||at.t>CL.st.cur.t){CL.st.cur=at;await kvP('cl',CL.st)}}
   if(L.length<300)break;if(first){CL.err='';const e=$('#fs');if(e)e.textContent='기록을 받는 중'}}
+ if(OPEN&&!CL.st.lz&&!CL.st.full){CL.st.full=1;await kvP('cl',CL.st)}
  return n}
 async function push(){await flush();const dq=await kvG('dq')||{},ids=Object.keys(dq);for(let i=0;i<ids.length;i+=80){const part=ids.slice(i,i+80),dm={};for(const id of part)dm[await did(id)]=id;
   for(let k=0;;k++){const R=await fc(':batchGet',{documents:Object.keys(dm).map(x=>`${FS()}/${RP()}/${x}`)}),pre={};for(const x of R){if(x.found){const q=x.found.name.split('/').pop();pre[q]={updateTime:x.found.updateTime};if(CL.seen.get(q)!==x.found.updateTime)try{await absorb(await openBlob(deF(x.found.fields),q))}catch(e){}}else if(x.missing)pre[x.missing.split('/').pop()]={exists:false}}
    const W=[];for(const q in dm){const o=await rq(st('recs').get(dm[q]));if(!o||!pre[q])continue;const e=await enc(await dec(o,dm[q]),'cloud|'+q);W.push(wr(RP()+'/'+q,{b:e.iv+'.'+e.ct},pre[q]))}
    try{if(W.length){const r=await commit(W);(r.writeResults||[]).forEach((w,j)=>{const q=W[j].update.name.split('/').pop();if(w.updateTime)CL.seen.set(q,w.updateTime)})}break}catch(e){if(k>4||!/PRECONDITION|ABORTED|ALREADY_EXISTS/.test(e.code))throw e;await new Promise(r=>setTimeout(r,200*(k+1)+Math.random()*300))}}
   const m={};part.forEach(id=>m[id]=dq[id]);await unqueue(m)}return ids.length}
-function cloudSync(){if(!linked()||!S.key)return Promise.resolve(0);if(CL.busy)return CL.busy.then(()=>0);const now=Date.now();cHist=cHist.filter(t=>now-t<3600000);if(cHist.filter(t=>now-t<60000).length>=8||cHist.length>=150)return Promise.resolve(0);cHist.push(now);cRun=now;return CL.busy=(async()=>{let n=0;try{if(await syncMeta())n++;if(OPEN&&(CL.kn||0)<3&&await keySync()){CL.kn=(CL.kn||0)+1;await syncMeta()}n+=await pull();await push();await push();CL.err='';CL.at=Date.now();if(n){await oneHome()}
+function cloudSync(){if(!linked()||!S.key)return Promise.resolve(0);if(CL.busy)return CL.busy.then(()=>0);const now=Date.now();cHist=cHist.filter(t=>now-t<3600000);if(cHist.filter(t=>now-t<60000).length>=8||cHist.length>=150)return Promise.resolve(0);cHist.push(now);cRun=now;return CL.busy=(async()=>{let n=0;try{if(await syncMeta())n++;if(OPEN&&(CL.kn||0)<3&&await keySync()){CL.kn=(CL.kn||0)+1;await syncMeta()}n+=await pull();await ixFix();await push();await push();await ixBuild();CL.err='';CL.at=Date.now();if(n){await oneHome()}
   const me=S.user&&S.meta.users.find(u=>u.id===S.user.id);if(me?.off){if(OPEN){await kvD('pin:'+me.id);await kvP('names',(await kvG('names')||[]).filter(x=>x.id!==me.id))}await lock();return 0}
   if(ATT){if(Date.now()-(CL.chk||0)>240000){CL.chk=Date.now();await checkMe();if(!CL.st.ok){await kvD('pin');await lock();return 0}}}else if(!OPEN&&S.user&&isAdm()&&CL.st.adm&&Date.now()-CL.reqAt>45000)await loadDevs()}
  catch(e){CL.err=e.code==='net'?'인터넷 끊김':e.code==='PERMISSION_DENIED'?'기기 승인 확인 필요':/quota|RESOURCE_EXHAUSTED/i.test(e.code+' '+e.message)?'오늘 온라인 사용 한도 초과 (기기에 저장됨, 오후 5시쯤 풀림)':e.message;if(e.code==='PERMISSION_DENIED'){await checkMe().catch(()=>{});if(ATT&&CL.st&&!CL.st.ok&&S.key){await kvD('pin');S.key=S.raw=S.hk=null;location.reload()}}throw e}finally{CL.busy=null;const e=$('#fs'),z=$('.fsm');if(e)e.innerHTML=fileState();if(z)z.textContent=CL.err||'온라인'}
