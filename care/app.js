@@ -799,7 +799,7 @@ const vkOf=b=>(setg().f.vk||{})[b]||VK0[b]||'L';
 const vid=(ym,c)=>`${ym}|v|${c}`,vRec=(ym,c)=>S.cache.get(vid(ym,c))||newRec(vid(ym,c));
 const mainOf=c=>S.meta.users.find(u=>u.role==='staff'&&!u.off&&u.shift==='day'&&mains(u).includes(c))?.name||'';
 const ns=t=>t.replace(/\s/g,''),mi=t=>+t.slice(0,2)*60+ +t.slice(3);
-function actLine(a){const[big,subs]=cat2(a)[0]||['',[]],b=ns(big),t=(a.text||'').trim().replace(/\s*\n\s*/g,' ');let x;if(!b)x=t;else if(t&&ns(t).includes(b))x=t.replace(big,b);else x=b+(subs.length?`(${subs.join(',')})`:'')+(t&&!subs.some(s=>ns(s)===ns(t))?' '+t:'');return[tm(a),x].filter(Boolean).join(' ')}
+function actLine(a){const[big,subs]=cat2(a)[0]||['',[]],b=ns(big),t=(a.text||'').trim().replace(/\s*\n\s*/g,' ');/* 청구서류의 활동기록: 시간 · 대분류(소분류)만. 분류가 없는 옛 기록만 적은 내용을 그대로 쓴다 */const x=b?cat2(a).map(([g,u])=>ns(g)+(u.length?`(${u.join(',')})`:'')).join(', '):t;return[tm(a),x].filter(Boolean).join(' ')}
 function planLines(ym,c,d){const r=S.cache.get(pid(ym,c,'day'));if(!r)return'';const SL=pSl(r),o=[];for(let k=0;k<SL.length;k++){const x=pc_(r,d,k);if(!x?.t)continue;let e=k;while(e+1<SL.length&&same(x,pc_(r,d,e+1)))e++;o.push(`${hs(SL[k])}~${hs(SL[e].split('~')[1]||'')} ${x.t.replace(/\s*\n\s*(?=\()/g,'').replace(/\s*\n\s*/g,' ')}`);k=e}return o.join('\n')}
 /* 같은 시간이 겹쳐도 한 번만 세고, 구분별로 30분 단위로 맞춘다 */
 function hoursOf(A_){const m=new Map();for(const a of A_){if(!a.s||!a.e||a.e<=a.s)continue;const k=/\(협\)/.test((a.text||'')+(a.memo||''))?'N':vkOf(cat2(a)[0]?.[0]||'');for(let i=mi(a.s);i<mi(a.e);i++)if(!m.has(i))m.set(i,k)}const n={L:0,M:0,N:0,O:0};for(const k of m.values())n[k]++;for(const k of CK)n[k]=Math.round(n[k]/30)/2;return n}
