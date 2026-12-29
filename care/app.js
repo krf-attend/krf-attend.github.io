@@ -137,7 +137,8 @@ const jInfo=r=>{const[date,,shift,home,user]=r.id.split('|');return{date,shift,h
 /* 도전행동 ABC 기록: L=[{h:시각,g:배경사건(선택),a:선행사건,t:행동,k:결과}]. 예전 기록(h,t)은 '행동'으로 읽는다 */
 const ABC=[['g','배경사건','Setting Events','그날 몸 상태나 앞서 있었던 일 가운데 행동에 영향을 준 것이 있는가? (예: 병원에 다녀와 컨디션이 좋지 않음, 잠을 못 잠)',1],['a','선행사건','Antecedent Events','문제행동이 나타나기 직전에 어떤 상황이었는가?'],['t','행동','Behavior','정확히 어떤 행동을 보였는가?'],['k','결과','Consequences','문제행동의 결과 어떤 일이 일어났는가?']];
 const abcL=v=>v?.L?.length?v.L:[{h:v?.h||'',a:'',t:v?.t||'',k:''}];
-const abcT=v=>{const L=abcL(v).filter(x=>x.h||ABC.some(b=>(x[b[0]]||'').trim()));return L.map((x,i)=>[[L.length>1?`${i+1}회`:'',x.h].filter(Boolean).join(' '),...ABC.filter(b=>(x[b[0]]||'').trim()).map(b=>`${b[1]}: ${x[b[0]].trim()}`)].filter(Boolean).join('\n')).join('\n')||'있음(내용 미입력)'};
+/* abcB: 인수인계서에서는 행동만 보인다(배경사건·선행사건·결과는 제공일지에만) */
+let abcB=0;const abcT=v=>{const L=abcL(v).filter(x=>x.h||ABC.some(b=>(x[b[0]]||'').trim()));if(abcB)return L.map((x,i)=>[L.length>1?`${i+1}회`:'',x.h,(x.t||'').trim()||'있음(행동 미입력)'].filter(Boolean).join(' ')).join('\n')||'있음(내용 미입력)';return L.map((x,i)=>[[L.length>1?`${i+1}회`:'',x.h].filter(Boolean).join(' '),...ABC.filter(b=>(x[b[0]]||'').trim()).map(b=>`${b[1]}: ${x[b[0]].trim()}`)].filter(Boolean).join('\n')).join('\n')||'있음(내용 미입력)'};
 const CPK=/^(med|bowel)/,CPN=' (전날 기록, 확인 전)';
 function fmtV(type,v){if(v?.cp&&(type==='med'||type==='pick')){const{cp,...x}=v,t=fmtV(type,x);return t&&t+CPN}if(!v)return'';if(type==='text')return(v.t||'').trim();if(type==='time')return v.h||'';
  if(type==='flag')return v.c==='없음'?'특이사항 없음.':v.c==='있음'?v.L?abcT(v):[v.h,(v.t||'').trim()||'있음(내용 미입력)'].filter(Boolean).join(' '):'';
@@ -175,7 +176,7 @@ function derive(d,h,c){const D=J(d,'day',h),E=J(d,'night',h),M=isCal()?J(addD(d,
  medB:m('medB'),medL:g('medL'),medD:e('medD'),medX:j(lab('낮',g('medX')),lab('야간',e('medX'))),
  pattern:m('pattern'),proc:m('proc'),sleepAt:m('sleepAt'),wake:m('wake'),
  bowel:[lab('아침',m('bowel2')),lab('낮',g('bowel')),lab('저녁',e('bowel'))].filter(Boolean).join('  '),act:[lab('낮',g('act')),lab('저녁',e('act'))].filter(Boolean).join('  '),mood:[lab('낮',g('mood')),lab('저녁',e('mood'))].filter(Boolean).join('  ')};
- for(const k of['beh','safe','emg']){o[k+'D']=g(k);o[k+'N']=e(k)}
+ for(const k of['beh','safe','emg']){abcB=k==='beh'?1:0;try{o[k+'D']=g(k);o[k+'N']=e(k)}finally{abcB=0}}
  o.msgD=j(g('msg')&&'★ '+g('msg'),...aD.map(line),g('note')&&'· 관찰: '+g('note'),g('sup')&&'· 지원: '+g('sup'));
  const night1=j(...aE.map(line),e('note')&&'· 관찰: '+e('note'),e('sup')&&'· 지원: '+e('sup'),e('msg')&&'★ '+e('msg'));
  const morn=j(...aM.map(line),m('note2')&&'· 관찰: '+m('note2'),isCal()&&m('msg')&&'★ '+m('msg'));
