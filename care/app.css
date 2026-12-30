@@ -125,3 +125,6 @@ body .rod{pointer-events:none}
 .nrd{margin-top:.7rem;padding-top:.6rem;border-top:1px dashed var(--line);font-size:.92rem;line-height:1.6}
 
 .nto{margin:.4rem 0 0 1.4rem;display:grid;gap:.3rem}.nto[hidden]{display:none}
+
+#upb{position:fixed;left:50%;transform:translateX(-50%);top:calc(.5rem + env(safe-area-inset-top));z-index:9999;background:#1d4ed8;color:#fff;border:0;border-radius:999px;padding:.6rem 1.1rem;font:600 .95rem/1.2 inherit;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:92vw}
+@media print{#upb{display:none}}
