@@ -128,3 +128,5 @@ body .rod{pointer-events:none}
 
 #upb{position:fixed;left:50%;transform:translateX(-50%);top:calc(.5rem + env(safe-area-inset-top));z-index:9999;background:#1d4ed8;color:#fff;border:0;border-radius:999px;padding:.6rem 1.1rem;font:600 .95rem/1.2 inherit;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:92vw}
 @media print{#upb{display:none}}
+
+.chip.q.add{border-style:solid;background:var(--pris);font-weight:600}
